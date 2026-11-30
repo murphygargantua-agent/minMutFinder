@@ -445,7 +445,7 @@ while true; do
         else
           echo "  $bname log file not found (Nextflow may have failed to start)."
         fi
-        echo "HINT: If Nextflow reports missing tools (minimap2, bcftools, lofreq, trimmomatic),"
+        echo "HINT: If Nextflow reports missing tools (minimap2, bcftools, lofreq, fastp),"
         echo "  install them from bioconda. See README for details."
         echo "FAILED" > "$status_file"
         all_rc=1

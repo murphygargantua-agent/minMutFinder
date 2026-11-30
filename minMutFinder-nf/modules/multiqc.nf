@@ -52,18 +52,6 @@ process runMultiQC {
     for dir in \$abs_dirs; do
         sample=\$(basename "\$dir")
 
-        # fastp on the trimmed QC reads -> JSON log for the fastp module
-        if ls "\$dir/fastq/"*_qc_R1.fastq.gz >/dev/null 2>&1; then
-            fastp -i "\$dir/fastq/"*_qc_R1.fastq.gz \
-                -I "\$dir/fastq/"*_qc_R2.fastq.gz \
-                -o /tmp/mqc_out1.fastq.gz -O /tmp/mqc_out2.fastq.gz \
-                --json "\$dir/fastq/\${sample}_fastp.json" \
-                --html "\$dir/fastq/\${sample}_fastp.html" \
-                2>&1 || echo "WARN: fastp failed for \$sample"
-        else
-            echo "WARN: no QC reads found for \$sample"
-        fi
-
         # samtools stats on the mapped BAM -> log for the samtools module
         if [[ -f "\$dir/assembly/\${sample}_reads-mapped_to_prot.bam" ]]; then
             samtools stats "\$dir/assembly/\${sample}_reads-mapped_to_prot.bam" \
