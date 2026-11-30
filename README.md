@@ -123,7 +123,7 @@ Ensure the following programs are installed:
 | **Nextflow**  | 23.10.1 or higher | [Install](https://www.nextflow.io/docs/latest/install.html) |
 | **Python**    | 3.9    |  |
 | **libgcc-ng** | 12 or higher | [conda-forge](https://conda-forge.org/) |
-| **Trimmomatic** | 0.39   | [Bioconda](https://bioconda.github.io/) |
+| **fastp**     | 0.24.0 | [Bioconda](https://bioconda.github.io/) |
 | **Minimap2**  | 2.26    | [Bioconda](https://bioconda.github.io/) |
 | **Lofreq**    | 2.1.5   | [Bioconda](https://bioconda.github.io/) |
 | **Bcftools**  | 1.17    | [Bioconda](https://bioconda.github.io/) |
@@ -150,7 +150,7 @@ cd minMutFinder
 conda install -c conda-forge libgcc-ng>=12
 
 # Install bioconda dependencies
-conda install -c bioconda minimap2=2.26 htslib=1.17 bcftools=1.17 samtools=1.18 trimmomatic=0.39 lofreq=2.1.5=py39hb7ef6d5_10
+conda install -c bioconda minimap2=2.26 htslib=1.17 bcftools=1.17 samtools=1.18 fastp=0.24.0 lofreq=2.1.5=py39hb7ef6d5_10
 
 # Install Python dependencies
 pip install pandas>=2.1.4 Bio>=1.5.9 plotly>=5.18.0 numpy>=1.26.2 pysam>=0.21.0 matplotlib>=3.8.2 seaborn>=0.13.0
@@ -258,7 +258,7 @@ fastp/samtools/bcftools logs are produced inside `runMultiQC`
 `minMutFinder-nf/resources/synthetic/synth_R1.fq` + `synth_R2.fq` are small
 deterministic paired-end reads (2,000 read pairs, 150 bp) generated with `wgsim`
 from a single CDS contig of the CMV AD169 reference. They exercise the full
-end-to-end chain — trimmomatic → minimap2 → lofreq → bcftools → protein_analysis
+end-to-end chain — fastp → minimap2 → lofreq → bcftools → protein_analysis
 → MultiQC — on real data, and are intended for smoke-testing the pipeline without
 requiring a large dataset:
 
@@ -421,7 +421,7 @@ We're always happy to help!
 - [Python](https://www.python.org/)
 - [Bioconda](https://bioconda.github.io/)
 - [Minimap2](https://github.com/lh3/minimap2)
-- [Trimmomatic](http://www.usadellab.org/cms/?page=trimmomatic)
+- [fastp](https://github.com/OpenGene/fastp)
 - [Lofreq](https://csb5.github.io/lofreq/)
 - [Bcftools](http://samtools.github.io/bcftools/bcftools.html)
 - [Samtools](http://www.htslib.org/)

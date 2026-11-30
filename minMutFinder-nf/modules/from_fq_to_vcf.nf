@@ -19,7 +19,7 @@
 //
 // Every bioinformatics tool lives in its own process with its own conda directive.
 // Mixing tools in one env means a single broken dependency (e.g. an old Python
-// breaking the trimmomatic wrapper) poisons every step that shares that env.
+// breaking a tool wrapper) poisons every step that shares that env.
 
 process ref_faidx {
     // samtools 1.25 -- latest stable (bioconda).
@@ -43,11 +43,12 @@ process ref_faidx {
     """
 }
 
-process trimmomatic_qc {
-    // trimmomatic 0.41 (latest, released Aug 2025) -- the conda wrapper is a Python
-    // script using f-strings, so python=3.11 must be pinned to avoid "SyntaxError"
-    // before Java ever runs.
-    conda 'bioconda::trimmomatic=0.41 conda-forge::python'
+process fastp_qc {
+    // fastp 0.24.0 (C++ — no JVM, so it never hits the Nextflow `memory` limit that
+    // only applies to the task runner process). Mirrors trimmomatic's
+    // LEADING:30 TRAILING:30 SLIDINGWINDOW:10:30 quality filtering with
+    // --cut_front/--cut_tail/--cut_right (sliding window, mean quality 30).
+    conda 'bioconda::fastp=0.24.0'
 
     input:
     path r1
@@ -71,8 +72,13 @@ process trimmomatic_qc {
     R1=${r1}
     R2=${r2}
     FQ_R1="\${FASTQ}"/"\${SAMPLE}"_qc_R1.fastq.gz; FQ_R2="\${FASTQ}"/"\${SAMPLE}"_qc_R2.fastq.gz
-    printf "\nTRIMMOMATIC: \nSoft filtering fastq files from request ID: \${SAMPLE}\n\n"
-    time (trimmomatic PE -threads 64 -phred33 "\$R1" "\$R2" "\${FQ_R1}" "\${FASTQ}"/"\${SAMPLE}"_qc_R1_unpaired.fastq.gz "\${FQ_R2}" "\${FASTQ}"/"\${SAMPLE}"_qc_R2_unpaired.fastq.gz LEADING:30 TRAILING:30 SLIDINGWINDOW:10:30)
+    printf "\nFASTP: \nQuality control on fastq files from request ID: \${SAMPLE}\n\n"
+    time (fastp -w 64 -i "\$R1" -I "\$R2" -o "\${FQ_R1}" -O "\${FQ_R2}" \
+        --unpaired1 "\${FASTQ}"/"\${SAMPLE}"_qc_R1_unpaired.fastq.gz \
+        --unpaired2 "\${FASTQ}"/"\${SAMPLE}"_qc_R2_unpaired.fastq.gz \
+        --cut_front --cut_tail --cut_right -W 10 -M 30 \
+        --json "\${FASTQ}"/"\${SAMPLE}_fastp.json" \
+        --html "\${FASTQ}"/"\${SAMPLE}_fastp.html")
     """
 }
 

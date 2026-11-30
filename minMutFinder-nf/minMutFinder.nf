@@ -18,7 +18,7 @@
 // Copyright (C) 2024 Respiratory Viruses Unit, Microbiology Department, Vall d’Hebron Hospital Universitari, Vall d’Hebron Institut de Recerca (VHIR), Vall d’Hebron Barcelona Hospital Campus, Passeig Vall d’Hebron 119-129, 08035 Barcelona, Spain
 
 include { create_dirs; check_ref } from './modules/initialization'
-include { ref_faidx; trimmomatic_qc; map_to_reference; variant_calling; consensus_building; consensus_depth; map_to_consensus; qc_metrics } from './modules/from_fq_to_vcf'
+include { ref_faidx; fastp_qc; map_to_reference; variant_calling; consensus_building; consensus_depth; map_to_consensus; qc_metrics } from './modules/from_fq_to_vcf'
 include { protein_analysis; prot_names } from './modules/by_protein'
 include { wait_for_out_muts; visualize_no_annotate; annotateAndViz } from './modules/viz_and_annotate'
 include { runMultiQC } from './modules/multiqc'
@@ -246,7 +246,7 @@ We're always happy to help!
 - [Python](https://www.python.org/)
 - [Bioconda](https://bioconda.github.io/)
 - [BWA-MEM2](https://github.com/bwa-mem2/bwa-mem2)
-- [Trimmomatic](http://www.usadellab.org/cms/?page=trimmomatic)
+- [fastp](https://github.com/OpenGene/fastp)
 - [Lofreq](https://csb5.github.io/lofreq/)
 - [Bcftools](http://samtools.github.io/bcftools/bcftools.html)
 - [Samtools](http://www.htslib.org/)
@@ -435,11 +435,11 @@ Beginning of analysis:
     // Per-sample pipeline chain. Nextflow fans out each process once per sample
     // (one DAG instance per channel element), then joins the channels again.
     // ---------------------------------------------------------------------------
-    // Reference indexing (samtools env) and trimmomatic QC (python/trimmomatic env) are
+    // Reference indexing (samtools env) and fastp QC (conda bioconda::fastp=0.24.0) are
     // now separate processes: a failure in one env never breaks the other.
     def (rfasta, rfasta_fai) = ref_faidx(ch_ref_seq, ch_out_dir)
 
-    def (qR1, qR2, qR1u, qR2u) = trimmomatic_qc(ch_r1, ch_r2, ch_out_dir)
+    def (qR1, qR2, qR1u, qR2u) = fastp_qc(ch_r1, ch_r2, ch_out_dir)
 
     qc_metrics(ch_r1, ch_r2, ch_out_dir, ch_ref_seq, rfasta_fai, qR1, qR2, qR1u, qR2u)
 
