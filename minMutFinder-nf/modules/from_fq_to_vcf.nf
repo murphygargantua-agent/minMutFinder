@@ -205,7 +205,7 @@ process consensus_building {
 
     echo -e "\nBCFTOOLS\n->Variant Calling Step: Consensus sequence obtantion\n"
 
-    bgzip -c "\${VARIANT_CALLING}"/"\${SAMPLE}"_prot_variants.vcf > "\${VARIANT_CALLING}"/"\${SAMPLE}"_prot_variants.vcf.gz
+    bgzip -c "\${prot_variants_vcf}" > "\${VARIANT_CALLING}"/"\${SAMPLE}"_prot_variants.vcf.gz
     bcftools index "\${VARIANT_CALLING}"/"\${SAMPLE}"_prot_variants.vcf.gz
     FREQ_CUTOFF=0.05
     bcftools filter -i "AF>=\${FREQ_CUTOFF} & DP>=20" "\${VARIANT_CALLING}/\${SAMPLE}_prot_variants.vcf.gz" > "\${VARIANT_CALLING}/\${SAMPLE}_prot_variants_AF-\${FREQ_CUTOFF}.vcf"
