@@ -68,6 +68,7 @@ process check_ref {
 
     script:
     """
+    export PYTHONPATH=;
     python3 $projectDir/bin/ref_check.py --ref-seq "${ref_seq}"
     """
 }

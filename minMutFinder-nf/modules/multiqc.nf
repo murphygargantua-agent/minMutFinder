@@ -29,6 +29,7 @@ process runMultiQC {
 
     script:
     """
+    export PYTHONPATH=;
     mkdir -p ${out_root}/multiqc_report
 
     # Resolve every sample dir to an absolute path so the script keeps working

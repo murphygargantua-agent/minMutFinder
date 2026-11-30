@@ -70,6 +70,7 @@ process protein_analysis {
     SAMPLE=${out_dir.baseName}
     while IFS= read -r prot; do
         echo -e ""\$prot" is the protein fasta name"
+    export PYTHONPATH=;
         python $projectDir/bin/by_protein_analysis.py --out-dir ${out_dir} --ref-seq ${ref_seq} --sample ${out_dir.baseName} --prot "\$prot"
         echo \$prot >> ${out_dir}/mutations/stopper
     done < ${out_dir}/assembly/prot_names.txt

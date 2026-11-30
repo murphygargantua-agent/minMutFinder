@@ -70,6 +70,7 @@ process visualize_no_annotate {
 
     script:
     """
+    export PYTHONPATH=;
     python3 $projectDir/bin/viz_no_annotate.py --out-dir ${out_dir} --ref-seq ${ref_seq} --prot-names ${out_dir}/assembly/prot_names.txt --syn-muts ${params.syn_muts}
     """
 }
@@ -89,6 +90,7 @@ process annotateAndViz {
 
     script:
     """
+    export PYTHONPATH=;
     python3 $projectDir/bin/annotate_and_viz.py --out-dir ${out_dir} --annotate ${annotate} --ref-seq ${ref_seq} --prot-names ${out_dir}/assembly/prot_names.txt --syn-muts ${params.syn_muts}
     """
 }

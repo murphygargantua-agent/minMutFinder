@@ -162,6 +162,15 @@ process variant_calling {
     # tomake lofreq work
     time (lofreq call-parallel --pp-threads 64 --call-indels -f "\${ASSEMBLY}/ref_seq.fasta" -o "\${VARIANT_CALLING}"/"\${SAMPLE}"_prot_variants.vcf "\${INDELQUAL_BAM}")
 
+    # WORKAROUND: lofreq emits NO OUTPUT FILE when there are zero variants, which
+    # makes every downstream process (bgzip, bcftools index) fail with
+    # "No such file or directory". Guarantee the VCF always exists so the DAG can
+    # proceed — an empty header-only VCF keeps bgzip/bcftools happy and produces no
+    # mutations downstream, which is the correct result for a zero-variant sample.
+    if [ ! -f "\${VARIANT_CALLING}"/"\${SAMPLE}"_prot_variants.vcf ]; then
+        echo -e "##fileformat=VCFv4.2\n##source=lofreq\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO" > \"\${VARIANT_CALLING}\"/\"\${SAMPLE}\"_prot_variants.vcf
+    fi
+
     samtools index "\${INDELQUAL_BAM}"
     samtools view -h -o "\${VARIANT_CALLING}"/"\${SAMPLE}"_indelqual_prot.sam "\${INDELQUAL_BAM}"
 
@@ -297,6 +306,7 @@ process qc_metrics {
 
     script:
     """
+    export PYTHONPATH=;
     python3 $projectDir/bin/read_metrics.py --out-dir ${out_dir} --r1 ${r1} --r2 ${r2} --sample ${out_dir.baseName} --r1qc ${fqr1} --r1UPqc ${fqUPr1} --r2qc ${fqr2} --r2UPqc ${fqUPr2}
     """
 }
