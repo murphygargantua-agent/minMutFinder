@@ -524,7 +524,7 @@ Beginning of analysis:
         mut_csv, per_qc, per_depth)
 
     if ( annotate ){
-        annotateAndViz(ch_out_dir, ch_ref_seq, final_muts, annotate, params.syn_muts)
+        annotateAndViz(ch_out_dir, ch_ref_seq, annotate, final_muts, params.syn_muts)
     } else {
         visualize_no_annotate(ch_out_dir, ch_ref_seq, final_muts, params.syn_muts)
     }
