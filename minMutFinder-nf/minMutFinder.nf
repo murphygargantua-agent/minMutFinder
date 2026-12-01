@@ -486,6 +486,10 @@ Beginning of analysis:
     // samples (S2 would receive S1's VCF). One channel = one order for both.
     def cons_out_dir = aligned_lofreq.map { it[1] }
     def a_v_vcf      = aligned_lofreq.map { it[4] }
+    def a_v_bam      = aligned_lofreq.map { it[2] }
+    def a_v_bam_bai  = aligned_lofreq.map { it[3] }
+    def a_v_sam      = aligned_lofreq.map { it[5] }
+    def a_v_samfile  = aligned_lofreq.map { it[6] }
 
     def consensus_building_out = consensus_building(cons_out_dir, a_v_vcf)
 
