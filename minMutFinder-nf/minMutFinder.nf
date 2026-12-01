@@ -48,7 +48,7 @@ def checkScripts() {
         'bin/viz_no_annotate.py',
         'bin/annotate_and_viz.py'
     ]
-    def missing = scripts.findAll { !file("$projectDir/$it").exists() }
+    def missing = scripts.findAll { script -> !file("$projectDir/$script").exists() }
     return missing
 }
 
@@ -352,7 +352,7 @@ Beginning of analysis:
     if (params.manifest) {
         // Manifest mode: read the CSV; each row becomes a [sample_name, r1, r2] tuple of
         // canonical paths so scripts in isolated work dirs can always find the files.
-        def manifestChannel = Channel.fromPath(params.manifest).splitCsv(header: true, quote: '"')
+        def manifestChannel = channel.fromPath(params.manifest).splitCsv(header: true, quote: '"')
             .map { row -> [row.sample_name, new File(row.r1).getCanonicalPath(), new File(row.r2).getCanonicalPath()] }
         manifestChannel.set { ch_samples }
     } else if (params.inputReads) {
@@ -372,7 +372,7 @@ Beginning of analysis:
         // Note: the suffix must be stripped regardless of what follows it (e.g.
         // SampleA_R1_001.fastq -> SampleA, not SampleA_R1_001.fastq), otherwise
         // the R1/R2 join never matches and the channel ends up empty.
-        def r1_files = Channel.fromPath("$inputReads/{*,*/*}")
+        def r1_files = channel.fromPath("$inputReads/{*,*/*}")
             .filter { file -> file.getName().matches(r1_pattern) }
             .map { file -> [
                 file.getParent().toString() == inputReads ?
@@ -381,7 +381,7 @@ Beginning of analysis:
                 file.toString()
               ]
             }
-        def r2_files = Channel.fromPath("$inputReads/{*,*/*}")
+        def r2_files = channel.fromPath("$inputReads/{*,*/*}")
             .filter { file -> file.getName().matches(r2_pattern) }
             .map { file -> [
                 file.getParent().toString() == inputReads ?
@@ -398,7 +398,7 @@ Beginning of analysis:
         // per-sample naming behaviour (out_path.baseName) is preserved.
         def r1 = params.r1 && !params.r1.equals(false) ? new File(params.r1).getCanonicalPath() : null
         def r2 = params.r2 && !params.r2.equals(false) ? new File(params.r2).getCanonicalPath() : null
-        Channel.of([null, r1, r2]).set { ch_samples }
+        channel.of([null, r1, r2]).set { ch_samples }
     }
 
     // Attach the per-sample output dir (out_path/<sample_name>) and the resolved reference
@@ -418,14 +418,13 @@ Beginning of analysis:
 
     // Split the sample tuple into individual channels; Nextflow pairs them element-wise
     // (the `ref_seq` field is broadcast to every instance).
-    def ch_names = ch.map { it[0] }
-    def ch_r1 = ch.map { it[1] }
-    def ch_r2 = ch.map { it[2] }
-    def ch_ref_seq = ch.map { it[3] }
+    def ch_r1 = ch.map { e -> e[1] }
+    def ch_r2 = ch.map { e -> e[2] }
+    def ch_ref_seq = ch.map { e -> e[3] }
     // The per-sample output dirs are reused by the MultiQC step at the end of the
     // workflow, so assign them to a value channel that can be subscribed to more
     // than once by the processes below.
-    def ch_out_dir = ch.map { it[4] }
+    def ch_out_dir = ch.map { e -> e[4] }
 
     // Create the per-sample output directories.
     create_dirs(ch_out_dir)
@@ -443,8 +442,6 @@ Beginning of analysis:
 
     qc_metrics(ch_r1, ch_r2, ch_out_dir, ch_ref_seq, rfasta_fai, qR1, qR2, qR1u, qR2u)
 
-    def map_out = map_to_reference(ch_r1, ch_r2, ch_ref_seq, ch_out_dir, rfasta_fai, qR1, qR2, qR1u, qR2u)
-
     // ---------------------------------------------------------------------------
     // ALIGNMENT FIX (CRITICAL): process-output channels emit values in *completion
     // order*, which is NOT the same as the value channel above. Nextflow pairs paired
@@ -455,60 +452,44 @@ Beginning of analysis:
     // required.
     // ---------------------------------------------------------------------------
 
-    // map_to_reference outputs are [sample_name, path] tuples keyed on out_dir.baseName, so
-    // they can be joined directly with the out_dir channel (also keyed by sample).
-    def map_sam = map_out[0]
-    def map_bam = map_out[1]
+    def map_out = map_to_reference(ch_r1, ch_r2, ch_ref_seq, ch_out_dir, rfasta_fai, qR1, qR2, qR1u, qR2u)
 
-    // Stage 1: join out_dir + map_to_reference outputs (both keyed by sample) and extract
-    // plain paths for the process call. `ch_out_dir` values are canonical path strings,
-    // so take the last segment as the sample name (same key the processes use).
-    def aligned1 = ch_out_dir.map { [it.tokenize('/').last(), it] }.join(map_sam).join(map_bam)
-    def a_out_dir = aligned1.map { it[1] }
-    def a_map_sam = aligned1.map { it[2] }
-    def a_map_bam = aligned1.map { it[3] }
+    // Stage 1: join map_to_reference outputs (one tuple with both paths per sample) with
+    // the out_dir channel, then extract plain paths by index.
+    def aligned1 = ch_out_dir.map { e -> [e.tokenize('/').last(), e] }.join(map_out)
+    def a_map_sam = aligned1.map { e -> e[2][0] }
+    def a_map_bam = aligned1.map { e -> e[2][1] }
+    def a_out_dir = aligned1.map { e -> e[1] }
 
     def variant_calling_out = variant_calling(a_out_dir, a_map_sam, a_map_bam)
 
-    // Stage 2: join all lofreq outputs (already tuples keyed by sample) with the
-    // out_dir channel as base so every join is ordered by the manifest/sample key.
-    def base = ch_out_dir.map { [it.tokenize('/').last(), it] }
-    def aligned_lofreq = base.join(
-        variant_calling_out[0]).join(
-        variant_calling_out[1]).join(
-        variant_calling_out[2]).join(
-        variant_calling_out[3]).join(
-        variant_calling_out[4])
+    // Stage 2: join lofreq outputs (one tuple with all 5 paths per sample) with the
+    // out_dir channel, then extract plain paths by index.
+    def base = ch_out_dir.map { e -> [e.tokenize('/').last(), e] }
+    def aligned_lofreq = base.join(variant_calling_out)
+    def a_v_bam      = aligned_lofreq.map { e -> e[2][0] }
+    def a_v_bam_bai  = aligned_lofreq.map { e -> e[2][1] }
+    def a_v_vcf      = aligned_lofreq.map { e -> e[2][2] }
+    def a_v_sam      = aligned_lofreq.map { e -> e[2][3] }
+    def a_v_samfile  = aligned_lofreq.map { e -> e[2][4] }
 
     // consensus_building must receive BOTH values from the same channel. `.join()`
     // emits in arrival order, so two separate join chains can end up with different
     // element orders and Nextflow's element-wise zip silently cross-wires whole
     // samples (S2 would receive S1's VCF). One channel = one order for both.
-    def cons_out_dir = aligned_lofreq.map { it[1] }
-    def a_v_vcf      = aligned_lofreq.map { it[4] }
+    def cons_out_dir = aligned_lofreq.map { e -> e[1] }
 
     def consensus_building_out = consensus_building(cons_out_dir, a_v_vcf)
 
-    // Stage 3: join all bcftools outputs with the base channel, then extract plain paths.
-    def aligned_bcftools = base.join(
-        consensus_building_out[0]).join(
-        consensus_building_out[1]).join(
-        consensus_building_out[2]).join(
-        consensus_building_out[3]).join(
-        consensus_building_out[4]).join(
-        consensus_building_out[5])
-
-    def a_v_vcf_gz   = aligned_bcftools.map { it[2] }
-    def a_v_vcf_gz_csi = aligned_bcftools.map { it[3] }
-    def a_v_af05_vcf   = aligned_bcftools.map { it[4] }
-    def a_v_af05_vcf_gz   = aligned_bcftools.map { it[5] }
-    def a_v_af05_vcf_gz_csi = aligned_bcftools.map { it[6] }
-    def a_v_af05_fasta = aligned_bcftools.map { it[7] }
-
-    // All downstream processes get plain paths from the aligned channels.
-    def (cons_sam, cons_bam) = map_to_consensus(
-        a_out_dir, a_v_bam, a_v_bam_bai, a_v_vcf, a_v_sam, a_v_samfile, a_v_vcf_gz, a_v_vcf_gz_csi,
-        a_v_af05_vcf, a_v_af05_vcf_gz, a_v_af05_vcf_gz_csi, a_v_af05_fasta)
+    // Stage 3: join bcftools outputs (one tuple with all 6 paths per sample) with
+    // the base channel, then extract plain paths by index.
+    def aligned_bcftools = base.join(consensus_building_out)
+    def a_v_vcf_gz   = aligned_bcftools.map { e -> e[2][0] }
+    def a_v_vcf_gz_csi = aligned_bcftools.map { e -> e[2][1] }
+    def a_v_af05_vcf   = aligned_bcftools.map { e -> e[2][2] }
+    def a_v_af05_vcf_gz   = aligned_bcftools.map { e -> e[2][3] }
+    def a_v_af05_vcf_gz_csi = aligned_bcftools.map { e -> e[2][4] }
+    def a_v_af05_fasta = aligned_bcftools.map { e -> e[2][5] }
 
     def depth_tsv = consensus_depth(a_out_dir, a_map_sam, a_map_bam)
 
@@ -542,10 +523,10 @@ Beginning of analysis:
     // for every per-sample process to finish before it starts. `per_qc` emits a
     // list per CDS; some CDSs produce no output, so filter nulls and map each QC
     // metrics file path back to its per-sample dir, then dedupe.
-    def all_dirs = per_qc.filter { it != null }.map {
-        def f = it instanceof List ? it[0] : it
+    def all_dirs = per_qc.filter { item -> item != null }.map { qc ->
+        def f = qc instanceof List ? qc[0] : qc
         f == null ? null : f.getParent().getParent()
-    }.filter { it != null }.unique().collect()
+    }.filter { item -> item != null }.unique().collect()
 
     if (all_muts) { merge_mutations(all_muts, out_path) }
     if (all_qc) { merge_qc(all_qc, out_path) }
