@@ -16,3 +16,11 @@ work/
 # Python/conda
 __pycache__/
 .conda/
+# pipeline build outputs
+minMutFinder-nf/rel_out_*
+minMutFinder-nf/rel_test_*
+minMutFinder-nf/cmv2_rel_out*
+minMutFinder-nf/work
+minMutFinder-nf/.nextflow*
+minMutFinder-nf/synth_data
+minMutFinder-nf/bin/__pycache__
