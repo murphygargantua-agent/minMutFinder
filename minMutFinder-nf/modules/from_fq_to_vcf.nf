@@ -188,12 +188,14 @@ process consensus_building {
     file prot_variants_vcf
 
     output:
-    tuple val(out_dir.baseName), path("${out_dir}/variant_calling/${out_dir.baseName}_prot_variants.vcf.gz")
-    tuple val(out_dir.baseName), path("${out_dir}/variant_calling/${out_dir.baseName}_prot_variants.vcf.gz.csi")
-    tuple val(out_dir.baseName), path("${out_dir}/variant_calling/${out_dir.baseName}_prot_variants_AF-0.05.vcf")
-    tuple val(out_dir.baseName), path("${out_dir}/variant_calling/${out_dir.baseName}_prot_variants_AF-0.05.vcf.gz")
-    tuple val(out_dir.baseName), path("${out_dir}/variant_calling/${out_dir.baseName}_prot_variants_AF-0.05.vcf.gz.csi")
-    tuple val(out_dir.baseName), path("${out_dir}/assembly/${out_dir.baseName}_prot_variants_AF-0.05.fasta")
+    tuple val(out_dir.baseName), path([
+        "${out_dir}/variant_calling/${out_dir.baseName}_prot_variants.vcf.gz",
+        "${out_dir}/variant_calling/${out_dir.baseName}_prot_variants.vcf.gz.csi",
+        "${out_dir}/variant_calling/${out_dir.baseName}_prot_variants_AF-0.05.vcf",
+        "${out_dir}/variant_calling/${out_dir.baseName}_prot_variants_AF-0.05.vcf.gz",
+        "${out_dir}/variant_calling/${out_dir.baseName}_prot_variants_AF-0.05.vcf.gz.csi",
+        "${out_dir}/assembly/${out_dir.baseName}_prot_variants_AF-0.05.fasta"
+    ])
 
     script:
     """
