@@ -126,9 +126,9 @@ if grep(VCF_FILE_CUTOFF, header, 'bool'):
             else:
                 continue
 
-            sequence_format = [sequence[n:n + 70] for n in range(0, len(sequence), 70)]
-            outfile = open(ASSEMBLY + '/' + SAMPLE + '_prot_variants_AF-' + FREQ_CUTOFF + '_'+header + '.fasta', 'w')
-
+        # Write the masked consensus FASTA once, after all positions have been processed
+        sequence_format = [sequence[n:n + 70] for n in range(0, len(sequence), 70)]
+        with open(ASSEMBLY + '/' + SAMPLE + '_prot_variants_AF-' + FREQ_CUTOFF + '_'+header + '.fasta', 'w') as outfile:
             outfile.write(tag)
             outfile.write('\n')
             for seq in sequence_format:
