@@ -352,7 +352,7 @@ Beginning of analysis:
     if (params.manifest) {
         // Manifest mode: read the CSV; each row becomes a [sample_name, r1, r2] tuple of
         // canonical paths so scripts in isolated work dirs can always find the files.
-        def manifestChannel = Channel.fromPath(params.manifest).splitCsv(header: true, quote: '"')
+        def manifestChannel = channel.fromPath(params.manifest).splitCsv(header: true, quote: '"')
             .map { row -> [row.sample_name, new File(row.r1).getCanonicalPath(), new File(row.r2).getCanonicalPath()] }
         manifestChannel.set { ch_samples }
     } else if (params.inputReads) {
@@ -372,7 +372,7 @@ Beginning of analysis:
         // Note: the suffix must be stripped regardless of what follows it (e.g.
         // SampleA_R1_001.fastq -> SampleA, not SampleA_R1_001.fastq), otherwise
         // the R1/R2 join never matches and the channel ends up empty.
-        def r1_files = Channel.fromPath("$inputReads/{*,*/*}")
+        def r1_files = channel.fromPath("$inputReads/{*,*/*}")
             .filter { file -> file.getName().matches(r1_pattern) }
             .map { file -> [
                 file.getParent().toString() == inputReads ?
@@ -381,7 +381,7 @@ Beginning of analysis:
                 file.toString()
               ]
             }
-        def r2_files = Channel.fromPath("$inputReads/{*,*/*}")
+        def r2_files = channel.fromPath("$inputReads/{*,*/*}")
             .filter { file -> file.getName().matches(r2_pattern) }
             .map { file -> [
                 file.getParent().toString() == inputReads ?
@@ -398,7 +398,7 @@ Beginning of analysis:
         // per-sample naming behaviour (out_path.baseName) is preserved.
         def r1 = params.r1 && !params.r1.equals(false) ? new File(params.r1).getCanonicalPath() : null
         def r2 = params.r2 && !params.r2.equals(false) ? new File(params.r2).getCanonicalPath() : null
-        Channel.of([null, r1, r2]).set { ch_samples }
+        channel.of([null, r1, r2]).set { ch_samples }
     }
 
     // Attach the per-sample output dir (out_path/<sample_name>) and the resolved reference
@@ -418,7 +418,6 @@ Beginning of analysis:
 
     // Split the sample tuple into individual channels; Nextflow pairs them element-wise
     // (the `ref_seq` field is broadcast to every instance).
-    def ch_names = ch.map { e -> e[0] }
     def ch_r1 = ch.map { e -> e[1] }
     def ch_r2 = ch.map { e -> e[2] }
     def ch_ref_seq = ch.map { e -> e[3] }
@@ -508,11 +507,6 @@ Beginning of analysis:
     def a_v_af05_vcf_gz   = aligned_bcftools.map { e -> e[5] }
     def a_v_af05_vcf_gz_csi = aligned_bcftools.map { e -> e[6] }
     def a_v_af05_fasta = aligned_bcftools.map { e -> e[7] }
-
-    // All downstream processes get plain paths from the aligned channels.
-    def (cons_sam, cons_bam) = map_to_consensus(
-        a_out_dir, a_v_bam, a_v_bam_bai, a_v_vcf, a_v_sam, a_v_samfile, a_v_vcf_gz, a_v_vcf_gz_csi,
-        a_v_af05_vcf, a_v_af05_vcf_gz, a_v_af05_vcf_gz_csi, a_v_af05_fasta)
 
     def depth_tsv = consensus_depth(a_out_dir, a_map_sam, a_map_bam)
 
