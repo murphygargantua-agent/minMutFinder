@@ -34,7 +34,7 @@ process prot_names {
 
 
     output:
-    file "${out_dir}/assembly/*_prot_name"
+    path "${out_dir}/assembly/*_prot_name", optional: true
 
     script:
     """

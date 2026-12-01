@@ -100,8 +100,10 @@ process map_to_reference {
     file fqUPr2
 
     output:
-    tuple val(out_dir.baseName), path("${out_dir}/assembly/${out_dir.baseName}_reads-mapped_to_prot.sam")
-    tuple val(out_dir.baseName), path("${out_dir}/assembly/${out_dir.baseName}_reads-mapped_to_prot.bam")
+    tuple val(out_dir.baseName), path([
+        "${out_dir}/assembly/${out_dir.baseName}_reads-mapped_to_prot.sam",
+        "${out_dir}/assembly/${out_dir.baseName}_reads-mapped_to_prot.bam"
+    ])
 
     script:
     """
@@ -129,11 +131,13 @@ process variant_calling {
     file bam
 
     output:
-    tuple val(out_dir.baseName), path("${out_dir}/variant_calling/${out_dir.baseName}_indelqual_prot.bam")
-    tuple val(out_dir.baseName), path("${out_dir}/variant_calling/${out_dir.baseName}_indelqual_prot.bam.bai")
-    tuple val(out_dir.baseName), path("${out_dir}/variant_calling/${out_dir.baseName}_prot_variants.vcf")
-    tuple val(out_dir.baseName), path("${out_dir}/variant_calling/${out_dir.baseName}_indelqual_prot.sam")
-    tuple val(out_dir.baseName), path("${out_dir}/variant_calling/samfile.sam")
+    tuple val(out_dir.baseName), path([
+        "${out_dir}/variant_calling/${out_dir.baseName}_indelqual_prot.bam",
+        "${out_dir}/variant_calling/${out_dir.baseName}_indelqual_prot.bam.bai",
+        "${out_dir}/variant_calling/${out_dir.baseName}_prot_variants.vcf",
+        "${out_dir}/variant_calling/${out_dir.baseName}_indelqual_prot.sam",
+        "${out_dir}/variant_calling/samfile.sam"
+    ])
 
     script:
     """
@@ -188,12 +192,14 @@ process consensus_building {
     file prot_variants_vcf
 
     output:
-    tuple val(out_dir.baseName), path("${out_dir}/variant_calling/${out_dir.baseName}_prot_variants.vcf.gz")
-    tuple val(out_dir.baseName), path("${out_dir}/variant_calling/${out_dir.baseName}_prot_variants.vcf.gz.csi")
-    tuple val(out_dir.baseName), path("${out_dir}/variant_calling/${out_dir.baseName}_prot_variants_AF-0.05.vcf")
-    tuple val(out_dir.baseName), path("${out_dir}/variant_calling/${out_dir.baseName}_prot_variants_AF-0.05.vcf.gz")
-    tuple val(out_dir.baseName), path("${out_dir}/variant_calling/${out_dir.baseName}_prot_variants_AF-0.05.vcf.gz.csi")
-    tuple val(out_dir.baseName), path("${out_dir}/assembly/${out_dir.baseName}_prot_variants_AF-0.05.fasta")
+    tuple val(out_dir.baseName), path([
+        "${out_dir}/variant_calling/${out_dir.baseName}_prot_variants.vcf.gz",
+        "${out_dir}/variant_calling/${out_dir.baseName}_prot_variants.vcf.gz.csi",
+        "${out_dir}/variant_calling/${out_dir.baseName}_prot_variants_AF-0.05.vcf",
+        "${out_dir}/variant_calling/${out_dir.baseName}_prot_variants_AF-0.05.vcf.gz",
+        "${out_dir}/variant_calling/${out_dir.baseName}_prot_variants_AF-0.05.vcf.gz.csi",
+        "${out_dir}/assembly/${out_dir.baseName}_prot_variants_AF-0.05.fasta"
+    ])
 
     script:
     """
