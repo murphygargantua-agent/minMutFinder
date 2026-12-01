@@ -480,13 +480,14 @@ Beginning of analysis:
         variant_calling_out[3]).join(
         variant_calling_out[4])
 
-    def a_v_bam   = aligned_lofreq.map { it[2] }
-    def a_v_bam_bai = aligned_lofreq.map { it[3] }
-    def a_v_vcf   = aligned_lofreq.map { it[4] }
-    def a_v_sam   = aligned_lofreq.map { it[5] }
-    def a_v_samfile = aligned_lofreq.map { it[6] }
+    // consensus_building must receive BOTH values from the same channel. `.join()`
+    // emits in arrival order, so two separate join chains can end up with different
+    // element orders and Nextflow's element-wise zip silently cross-wires whole
+    // samples (S2 would receive S1's VCF). One channel = one order for both.
+    def cons_out_dir = aligned_lofreq.map { it[1] }
+    def a_v_vcf      = aligned_lofreq.map { it[4] }
 
-    def consensus_building_out = consensus_building(a_out_dir, a_v_vcf)
+    def consensus_building_out = consensus_building(cons_out_dir, a_v_vcf)
 
     // Stage 3: join all bcftools outputs with the base channel, then extract plain paths.
     def aligned_bcftools = base.join(
