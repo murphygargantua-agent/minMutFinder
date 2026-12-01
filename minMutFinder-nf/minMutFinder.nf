@@ -492,21 +492,16 @@ Beginning of analysis:
 
     def consensus_building_out = consensus_building(cons_out_dir, a_v_vcf)
 
-    // Stage 3: join all bcftools outputs with the base channel, then extract plain paths.
-    def aligned_bcftools = base.join(
-        consensus_building_out[0]).join(
-        consensus_building_out[1]).join(
-        consensus_building_out[2]).join(
-        consensus_building_out[3]).join(
-        consensus_building_out[4]).join(
-        consensus_building_out[5])
+    // Stage 3: join bcftools outputs (now one tuple with all 6 paths per sample) with
+    // the base channel, then extract plain paths by index.
+    def aligned_bcftools = base.join(consensus_building_out)
 
-    def a_v_vcf_gz   = aligned_bcftools.map { e -> e[2] }
-    def a_v_vcf_gz_csi = aligned_bcftools.map { e -> e[3] }
-    def a_v_af05_vcf   = aligned_bcftools.map { e -> e[4] }
-    def a_v_af05_vcf_gz   = aligned_bcftools.map { e -> e[5] }
-    def a_v_af05_vcf_gz_csi = aligned_bcftools.map { e -> e[6] }
-    def a_v_af05_fasta = aligned_bcftools.map { e -> e[7] }
+    def a_v_vcf_gz   = aligned_bcftools.map { e -> e[2][0] }
+    def a_v_vcf_gz_csi = aligned_bcftools.map { e -> e[2][1] }
+    def a_v_af05_vcf   = aligned_bcftools.map { e -> e[2][2] }
+    def a_v_af05_vcf_gz   = aligned_bcftools.map { e -> e[2][3] }
+    def a_v_af05_vcf_gz_csi = aligned_bcftools.map { e -> e[2][4] }
+    def a_v_af05_fasta = aligned_bcftools.map { e -> e[2][5] }
 
     def depth_tsv = consensus_depth(a_out_dir, a_map_sam, a_map_bam)
 
