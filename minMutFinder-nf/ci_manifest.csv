@@ -1,0 +1,4 @@
+sample_name,r1,r2
+Synth00,synth_data/Synth00_R1.fq.gz,synth_data/Synth00_R2.fq.gz
+Synth01,synth_data/Synth01_R1.fq.gz,synth_data/Synth01_R2.fq.gz
+Synth02,synth_data/Synth02_R1.fq.gz,synth_data/Synth02_R2.fq.gz
