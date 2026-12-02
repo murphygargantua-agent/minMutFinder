@@ -37,11 +37,10 @@ jobs:
           nextflow -version
 
       - name: install conda (required by nextflow.config conda.enabled)
-        run: |
-          curl -sL https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh -o /tmp/miniconda.sh
-          bash /tmp/miniconda.sh -b -p $HOME/miniconda
-          echo "$HOME/miniconda/bin" >> "${GITHUB_PATH}"
-          conda --version
+        uses: conda-incubator/setup-miniconda@v3
+        with:
+          auto-activate: true
+          channels: conda-forge, bioconda
 
       - name: cache nextflow conda envs
         uses: actions/cache@v4
