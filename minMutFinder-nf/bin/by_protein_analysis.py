@@ -176,7 +176,7 @@ for q in qc_rows.split('\n'):
 qc_metrics_protein_file.to_csv(QC_DIR+'/'+SAMPLE+'_'+header+'_qc_metrics.csv', sep=',', index=False)
 
 if grep(VCF_FILE_CUTOFF, header, 'bool'):
-    
+
         print('\nBeggining analyisis for protein '+header+'\n')
         vcf_header = grep(VCF_FILE_CUTOFF, '#C', 'text').replace('\n', '').replace('#', '').split('\t')
 
@@ -196,212 +196,217 @@ if grep(VCF_FILE_CUTOFF, header, 'bool'):
         if (max_read_len % 3) != 0:
             max_read_aa_len += 1
 
-        df_sam = pd.DataFrame(pd.DataFrame(samfile_prot)[0].str.split(pat='\t').to_list())
-        df_sam.to_csv(VARIANT_CALLING+'/samfile_'+header+'.tsv', sep='\t', index=False, header=None)
+        if samfile_prot:
+            df_sam = pd.DataFrame(pd.DataFrame(samfile_prot)[0].str.split(pat='\t').to_list())
+            df_sam.to_csv(VARIANT_CALLING+'/samfile_'+header+'.tsv', sep='\t', index=False, header=None)
 
-        df_sam[3] = pd.to_numeric(df_sam[3])
-        VCF_FILE = ASSEMBLY+'/'+SAMPLE+'_'+header+'_prot_variants_AF-'+FREQ_CUTOFF+'.vcf'
-        SAM_TO_LOOP = VARIANT_CALLING+'/sam_to_loop_'+header+'.sam'
-        READS_MULTIFASTA = VARIANT_CALLING+'/reads_multifasta_'+header+'.fasta'
+            df_sam[3] = pd.to_numeric(df_sam[3])
+            VCF_FILE = ASSEMBLY+'/'+SAMPLE+'_'+header+'_prot_variants_AF-'+FREQ_CUTOFF+'.vcf'
+            SAM_TO_LOOP = VARIANT_CALLING+'/sam_to_loop_'+header+'.sam'
+            READS_MULTIFASTA = VARIANT_CALLING+'/reads_multifasta_'+header+'.fasta'
 
-        if vcf_prot.size > 0:
-            vcf_prot.POS = pd.to_numeric(vcf_prot.POS)
-            vcf_prot['AA_POS'] = ((vcf_prot.POS - 1) // 3) + 1
-            vcf_prot['AA_INDEX'] = ((vcf_prot.POS - 1) % 3)
-            AF = pd.DataFrame(
-                pd.DataFrame(
+            if vcf_prot.size > 0:
+                vcf_prot.POS = pd.to_numeric(vcf_prot.POS)
+                vcf_prot['AA_POS'] = ((vcf_prot.POS - 1) // 3) + 1
+                vcf_prot['AA_INDEX'] = ((vcf_prot.POS - 1) % 3)
+                AF = pd.DataFrame(
                     pd.DataFrame(
                         pd.DataFrame(
-                            vcf_prot.INFO.str.split(pat=';')
-                        )['INFO'].to_list()
-                    )[1].str.split(pat='=')
-                )[1].to_list()
-            )[1]
+                            pd.DataFrame(
+                                vcf_prot.INFO.str.split(pat=';')
+                            )['INFO'].to_list()
+                        )[1].str.split(pat='=')
+                    )[1].to_list()
+                )[1]
 
-            vcf_prot['AF'] = AF
-            vcf_prot.AF = pd.to_numeric(vcf_prot.AF)
-        
-            indels = vcf_prot[(vcf_prot.ALT.str.len() > 1) | (vcf_prot.REF.str.len() > 1)]
-            alone_aa =  vcf_prot[(vcf_prot.REF.str.len() == 1) & (vcf_prot.ALT.str.len() == 1)]
-            # frameshift = vcf_prot[vcf_prot.ALT.str.len() > 1]
+                vcf_prot['AF'] = AF
+                vcf_prot.AF = pd.to_numeric(vcf_prot.AF)
 
-            alone_aa = alone_aa.drop_duplicates(subset=['AA_POS'], keep=False)
-            alone_aa = alone_aa.reset_index(drop=True)  # ready for analysis
+                indels = vcf_prot[(vcf_prot.ALT.str.len() > 1) | (vcf_prot.REF.str.len() > 1)]
+                alone_aa =  vcf_prot[(vcf_prot.REF.str.len() == 1) & (vcf_prot.ALT.str.len() == 1)]
+                # frameshift = vcf_prot[vcf_prot.ALT.str.len() > 1]
 
-            vcf_prot_for_reps = pd.concat([vcf_prot, alone_aa]).drop_duplicates(keep=False).reset_index(drop=True)
+                alone_aa = alone_aa.drop_duplicates(subset=['AA_POS'], keep=False)
+                alone_aa = alone_aa.reset_index(drop=True)  # ready for analysis
 
-            repeated_aa = vcf_prot_for_reps[vcf_prot_for_reps.duplicated(subset='AA_POS', keep=False)]
-            repeated_aa = repeated_aa.reset_index(drop=True)
+                vcf_prot_for_reps = pd.concat([vcf_prot, alone_aa]).drop_duplicates(keep=False).reset_index(drop=True)
 
-            fixed_muts = pd.DataFrame(columns=repeated_aa.columns)
-            non_fixed_muts = pd.DataFrame(columns=repeated_aa.columns)
+                repeated_aa = vcf_prot_for_reps[vcf_prot_for_reps.duplicated(subset='AA_POS', keep=False)]
+                repeated_aa = repeated_aa.reset_index(drop=True)
 
-            for rep in repeated_aa.AA_POS.unique():
-                AFs, isit = repeated_aa[repeated_aa.AA_POS == rep].AF, False
-                for n in AFs:
-                    if n >= 0.99:
-                        isit = True
-                if isit:
-                    fixed_mut = repeated_aa[repeated_aa.AA_POS == rep]
-                    if fixed_muts.size > 0:
-                        fixed_muts = pd.concat([fixed_muts, fixed_mut])
+                fixed_muts = pd.DataFrame(columns=repeated_aa.columns)
+                non_fixed_muts = pd.DataFrame(columns=repeated_aa.columns)
+
+                for rep in repeated_aa.AA_POS.unique():
+                    AFs, isit = repeated_aa[repeated_aa.AA_POS == rep].AF, False
+                    for n in AFs:
+                        if n >= 0.99:
+                            isit = True
+                    if isit:
+                        fixed_mut = repeated_aa[repeated_aa.AA_POS == rep]
+                        if fixed_muts.size > 0:
+                            fixed_muts = pd.concat([fixed_muts, fixed_mut])
+                        else:
+                            fixed_muts = fixed_mut
+                        print(str(rep) + ' is a fixed mutation')
+
                     else:
-                        fixed_muts = fixed_mut
-                    print(str(rep) + ' is a fixed mutation')
+                        non_fixed_mut = repeated_aa[repeated_aa.AA_POS == rep]
+                        if non_fixed_muts.size > 0:
+                            non_fixed_muts = pd.concat([non_fixed_muts, non_fixed_mut])
+                        else:
+                            non_fixed_muts = non_fixed_mut
+                        print(str(rep) + ' is not a fixed mutation')
 
-                else:
-                    non_fixed_mut = repeated_aa[repeated_aa.AA_POS == rep]
-                    if non_fixed_muts.size > 0:
-                        non_fixed_muts = pd.concat([non_fixed_muts, non_fixed_mut])
-                    else:
-                        non_fixed_muts = non_fixed_mut
-                    print(str(rep) + ' is not a fixed mutation')
+                fixed_muts = fixed_muts.reset_index(drop=True)  # ready for analysis
+                non_fixed_muts = non_fixed_muts.reset_index(drop=True)  # ready for analysis
+                if alone_aa.size > 0:
+                    muts = []
+                    for n_aa in alone_aa.AA_POS.unique():
+                        muts_aux, n_aa_df = [], alone_aa[alone_aa.AA_POS == n_aa]
+                        n_aa_df = n_aa_df.reset_index(drop=True)
+                        muts_aux = minority_mutations_detector(n_aa_df, ref_seq, SAMPLE, header)
+                        muts.append(muts_aux)
+                    print(muts)
+                    dfmuts = pd.DataFrame(
+                        muts, columns=[
+                            "SampleID", "Gene", "Mutation_type", "Aa_change", "Type_of_aa_change",
+                            "Nt_mutation", "Mutation_frequency"
+                        ]
+                    )
 
-            fixed_muts = fixed_muts.reset_index(drop=True)  # ready for analysis
-            non_fixed_muts = non_fixed_muts.reset_index(drop=True)  # ready for analysis
-            if alone_aa.size > 0:
-                muts = []
-                for n_aa in alone_aa.AA_POS.unique():
-                    muts_aux, n_aa_df = [], alone_aa[alone_aa.AA_POS == n_aa]
-                    n_aa_df = n_aa_df.reset_index(drop=True)
-                    muts_aux = minority_mutations_detector(n_aa_df, ref_seq, SAMPLE, header)
-                    muts.append(muts_aux)
-                print(muts)
-                dfmuts = pd.DataFrame(
-                    muts, columns=[
-                        "SampleID", "Gene", "Mutation_type", "Aa_change", "Type_of_aa_change",
-                        "Nt_mutation", "Mutation_frequency"
-                    ]
-                )
+                    dfmuts.to_csv(
+                        MUTATIONS + '/' + SAMPLE + '_' + header + '_alone_mutations.csv', sep=',', index=False
+                    )
 
-                dfmuts.to_csv(
-                    MUTATIONS + '/' + SAMPLE + '_' + header + '_alone_mutations.csv', sep=',', index=False
-                )
+                if indels.size > 0:
+                    muts = pd.DataFrame(columns=[
+                            "SampleID", "Gene", "Mutation_type", "Aa_change", "Type_of_aa_change",
+                            "Nt_mutation", "Mutation_frequency"
+                        ])
+                    for n_aa in indels.AA_POS.unique():
+                        muts_aux, n_aa_df = [], indels[indels.AA_POS == n_aa]
+                        n_aa_df = n_aa_df.reset_index(drop=True)
+                        muts_aux = indel_mutations_detector(n_aa_df, ref_seq, SAMPLE, header)
+                        muts_aux = muts_aux.reset_index(drop=True)
+                        muts = pd.concat([muts, muts_aux]).reset_index(drop=True)
+                    print(muts)
 
-            if indels.size > 0:
-                muts = pd.DataFrame(columns=[
-                        "SampleID", "Gene", "Mutation_type", "Aa_change", "Type_of_aa_change",
-                        "Nt_mutation", "Mutation_frequency"
-                    ])
-                for n_aa in indels.AA_POS.unique():
-                    muts_aux, n_aa_df = [], indels[indels.AA_POS == n_aa]
-                    n_aa_df = n_aa_df.reset_index(drop=True)
-                    muts_aux = indel_mutations_detector(n_aa_df, ref_seq, SAMPLE, header)
-                    muts_aux = muts_aux.reset_index(drop=True)
-                    muts = pd.concat([muts, muts_aux]).reset_index(drop=True)
-                print(muts)
+                    muts.to_csv(
+                        MUTATIONS + '/' + SAMPLE + '_' + header + '_indel_mutations.csv', sep=',', index=False
+                    )
 
-                muts.to_csv(
-                    MUTATIONS + '/' + SAMPLE + '_' + header + '_indel_mutations.csv', sep=',', index=False
-                )
+                if fixed_muts.size > 0:
+                    muts = pd.DataFrame(columns=[
+                            "SampleID", "Gene", "Mutation_type", "Aa_change", "Type_of_aa_change",
+                            "Nt_mutation", "Mutation_frequency"
+                        ])
+                    for n_aa in fixed_muts.AA_POS.unique():
+                        muts_aux, n_aa_df = [], fixed_muts[fixed_muts.AA_POS == n_aa]
+                        n_aa_df = n_aa_df.reset_index(drop=True)
+                        muts_aux = variant_codon_mutation(n_aa_df, ref_seq, "Fixed", n_aa, SAMPLE, header)
+                        muts_aux = muts_aux.reset_index(drop=True)
+                        muts = pd.concat([muts, muts_aux]).reset_index(drop=True)
 
-            if fixed_muts.size > 0:
-                muts = pd.DataFrame(columns=[
-                        "SampleID", "Gene", "Mutation_type", "Aa_change", "Type_of_aa_change",
-                        "Nt_mutation", "Mutation_frequency"
-                    ])
-                for n_aa in fixed_muts.AA_POS.unique():
-                    muts_aux, n_aa_df = [], fixed_muts[fixed_muts.AA_POS == n_aa]
-                    n_aa_df = n_aa_df.reset_index(drop=True)
-                    muts_aux = variant_codon_mutation(n_aa_df, ref_seq, "Fixed", n_aa, SAMPLE, header)
-                    muts_aux = muts_aux.reset_index(drop=True)
-                    muts = pd.concat([muts, muts_aux]).reset_index(drop=True)
+                    dfmuts = pd.DataFrame(
+                        muts, columns=[
+                            "SampleID", "Gene", "Mutation_type", "Aa_change", "Type_of_aa_change",
+                            "Nt_mutation", "Mutation_frequency"
+                        ]
+                    )
 
-                dfmuts = pd.DataFrame(
-                    muts, columns=[
-                        "SampleID", "Gene", "Mutation_type", "Aa_change", "Type_of_aa_change",
-                        "Nt_mutation", "Mutation_frequency"
-                    ]
-                )
+                    dfmuts.to_csv(MUTATIONS + '/' + SAMPLE + '_' + header + '_fixed_mutations.csv', sep=',', index=False)
 
-                dfmuts.to_csv(MUTATIONS + '/' + SAMPLE + '_' + header + '_fixed_mutations.csv', sep=',', index=False)
+                if non_fixed_muts.size > 0:
+                    min_aa, max_aa = min(non_fixed_muts.AA_POS), max(non_fixed_muts.AA_POS)
+                    minimum, maximum = min_aa * 3, max_aa * 3
 
-            if non_fixed_muts.size > 0:
-                min_aa, max_aa = min(non_fixed_muts.AA_POS), max(non_fixed_muts.AA_POS)
-                minimum, maximum = min_aa * 3, max_aa * 3
+                    print('Maximum read length for protein ' + header + ' is -> ' + str(max_read_len))
+                    if (maximum - minimum) > max_read_len:
+                        current = ''
+                        for aa_ranges in non_fixed_muts.AA_POS.unique():
+                            previous = current
+                            current, minimum = aa_ranges, aa_ranges * 3
+                            if previous != '':
+                                range_max = minimum + 3
+                                if (current - previous) >= max_read_aa_len or (current - previous) <= - max_read_aa_len:
+                                    range_min = minimum - max_read_len
+                                else:
+                                    nt_previous = previous * 3
+                                    range_min = nt_previous
+                                    # take from samfile regioninside rangemax and rangemin
 
-                print('Maximum read length for protein ' + header + ' is -> ' + str(max_read_len))
-                if (maximum - minimum) > max_read_len:
-                    current = ''
-                    for aa_ranges in non_fixed_muts.AA_POS.unique():
-                        previous = current
-                        current, minimum = aa_ranges, aa_ranges * 3
-                        if previous != '':
-                            range_max = minimum + 3
-                            if (current - previous) >= max_read_aa_len or (current - previous) <= - max_read_aa_len:
-                                range_min = minimum - max_read_len
                             else:
-                                nt_previous = previous * 3
-                                range_min = nt_previous
+                                range_min = minimum - max_read_len
+                                range_max = minimum + max_read_len
                                 # take from samfile regioninside rangemax and rangemin
 
-                        else:
-                            range_min = minimum - max_read_len
-                            range_max = minimum + max_read_len
+                            sam_to_loop = df_sam[df_sam[3] >= range_min][df_sam[df_sam[3] >= range_min][3] <= range_max]
+                            sam_to_loop = sam_to_loop.reset_index(drop=True)
+                            sam_to_loop.to_csv(SAM_TO_LOOP, index=False, sep='\t', header=None)
+                            minimum += 203
+
+                            reads_fasta = reads_assembler(SAM_TO_LOOP, '')
+                            with open(READS_MULTIFASTA, "a+") as ofile:
+                                ofile.write(reads_fasta + '\n')
                             # take from samfile regioninside rangemax and rangemin
-    
+                    else:
+                        range_max, range_min = maximum + 3, minimum - max_read_len
+                        print(range_min)
+                        print(range_max)
                         sam_to_loop = df_sam[df_sam[3] >= range_min][df_sam[df_sam[3] >= range_min][3] <= range_max]
                         sam_to_loop = sam_to_loop.reset_index(drop=True)
                         sam_to_loop.to_csv(SAM_TO_LOOP, index=False, sep='\t', header=None)
-                        minimum += 203
-
                         reads_fasta = reads_assembler(SAM_TO_LOOP, '')
                         with open(READS_MULTIFASTA, "a+") as ofile:
-                            ofile.write(reads_fasta + '\n')
+                            ofile.write(reads_fasta+'\n')
                         # take from samfile regioninside rangemax and rangemin
-                else:
-                    range_max, range_min = maximum + 3, minimum - max_read_len
-                    print(range_min)
-                    print(range_max)
-                    sam_to_loop = df_sam[df_sam[3] >= range_min][df_sam[df_sam[3] >= range_min][3] <= range_max]
-                    sam_to_loop = sam_to_loop.reset_index(drop=True)
-                    sam_to_loop.to_csv(SAM_TO_LOOP, index=False, sep='\t', header=None)
-                    reads_fasta = reads_assembler(SAM_TO_LOOP, '')
-                    with open(READS_MULTIFASTA, "a+") as ofile:
-                        ofile.write(reads_fasta+'\n')
-                    # take from samfile regioninside rangemax and rangemin
-                    # ASSEMBLY_PY
-                reads = open(READS_MULTIFASTA, 'r')
-                reads_df = pd.DataFrame([line.strip() for line in reads if line.strip()])
-                reads.close()
+                        # ASSEMBLY_PY
+                    reads = open(READS_MULTIFASTA, 'r')
+                    reads_df = pd.DataFrame([line.strip() for line in reads if line.strip()])
+                    reads.close()
 
-                just_reads = []
-                for i in range(0, reads_df.shape[0] - 1):
-                    if reads_df[0][i] is not None:
-                        if '>' not in reads_df[0][i]:
-                            just_reads.append(reads_df.iloc[[i]].to_string(index=False, header=None))
+                    just_reads = []
+                    for i in range(0, reads_df.shape[0] - 1):
+                        if reads_df[0][i] is not None:
+                            if '>' not in reads_df[0][i]:
+                                just_reads.append(reads_df.iloc[[i]].to_string(index=False, header=None))
+                            else:
+                                continue
                         else:
                             continue
+
+                    just_reads_df = pd.DataFrame(just_reads)
+
+                    # Extract strings from the column and split them into groups of 3 characters
+                    just_reads_df_sep = just_reads_df[0].str.extractall('(.{1,3})')[0].unstack().fillna('---')
+
+                    muts = pd.DataFrame(columns=[
+                            "SampleID", "Gene", "Mutation_type", "Aa_change", "Type_of_aa_change",
+                            "Nt_mutation", "Mutation_frequency"
+                        ])
+                    for n_aa in non_fixed_muts.AA_POS.unique():
+                        muts_aux, n_aa_df = [], non_fixed_muts[non_fixed_muts.AA_POS == n_aa]
+                        n_aa_df = n_aa_df.reset_index(drop=True)
+                        muts_aux = variant_codon_mutation(n_aa_df, ref_seq, just_reads_df_sep, n_aa, SAMPLE, header)
+                        muts_aux = muts_aux.reset_index(drop=True)
+                        muts = pd.concat([muts, muts_aux]).reset_index(drop=True)
+
+                    dfmuts = pd.DataFrame(
+                        muts, columns=[
+                            "SampleID", "Gene", "Mutation_type", "Aa_change",
+                            "Type_of_aa_change", "Nt_mutation", "Mutation_frequency"
+                        ]
+                    )
+
+                    if not df_muts_ALL.empty:
+                        df_muts_ALL = pd.concat([df_muts_ALL, dfmuts])
                     else:
-                        continue
+                        df_muts_ALL = dfmuts.copy()
 
-                just_reads_df = pd.DataFrame(just_reads)
-
-                # Extract strings from the column and split them into groups of 3 characters
-                just_reads_df_sep = just_reads_df[0].str.extractall('(.{1,3})')[0].unstack().fillna('---')
-
-                muts = pd.DataFrame(columns=[
-                        "SampleID", "Gene", "Mutation_type", "Aa_change", "Type_of_aa_change",
-                        "Nt_mutation", "Mutation_frequency"
-                    ])
-                for n_aa in non_fixed_muts.AA_POS.unique():
-                    muts_aux, n_aa_df = [], non_fixed_muts[non_fixed_muts.AA_POS == n_aa]
-                    n_aa_df = n_aa_df.reset_index(drop=True)
-                    muts_aux = variant_codon_mutation(n_aa_df, ref_seq, just_reads_df_sep, n_aa, SAMPLE, header)
-                    muts_aux = muts_aux.reset_index(drop=True)
-                    muts = pd.concat([muts, muts_aux]).reset_index(drop=True)
-
-                dfmuts = pd.DataFrame(
-                    muts, columns=[
-                        "SampleID", "Gene", "Mutation_type", "Aa_change",
-                        "Type_of_aa_change", "Nt_mutation", "Mutation_frequency"
-                    ]
-                )
-
-                if not df_muts_ALL.empty:
-                    df_muts_ALL = pd.concat([df_muts_ALL, dfmuts])
-                else:
-                    df_muts_ALL = dfmuts.copy()
-
-                dfmuts.to_csv(MUTATIONS + '/' + SAMPLE + '_' + header + '_not_fixed_mutations.csv', sep=',', index=False)
-
+                    dfmuts.to_csv(MUTATIONS + '/' + SAMPLE + '_' + header + '_not_fixed_mutations.csv', sep=',', index=False)
+        else:
+            # No reads mapped to this protein: write an empty sam file so downstream
+            # (wait_for_out_muts / viz) still find the expected path, and skip calling.
+            with open(VARIANT_CALLING + '/samfile_' + header + '.tsv', 'w') as outfile:
+                pass
