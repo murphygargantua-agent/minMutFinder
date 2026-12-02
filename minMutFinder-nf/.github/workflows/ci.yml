@@ -45,7 +45,7 @@ jobs:
       - name: cache nextflow conda envs
         uses: actions/cache@v4
         with:
-          path: ~/.conda/envs
+          path: ~/.nextflow/conda
           key: nf-conda-${{ runner.os }}-${{ matrix.nf }}
           restore-keys: |
             nf-conda-${{ runner.os }}-${{ matrix.nf }}
