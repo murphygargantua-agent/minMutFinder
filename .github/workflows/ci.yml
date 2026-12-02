@@ -30,17 +30,10 @@ jobs:
       - name: checkout
         uses: actions/checkout@v4
 
-      - name: set up java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
       - name: install nextflow ${{ matrix.nf }}
-        run: |
-          curl -sL https://github.com/nextflow-io/nextflow/releases/download/v${{ matrix.nf }}/nextflow | bash -s "${HOME}/.local/bin" --dir "${HOME}/.local/bin"
-          chmod +x "${HOME}/.local/bin/nextflow"
-          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
+        uses: nextflow-io/setup-nextflow@v1
+        with:
+          version: ${{ matrix.nf }}
 
       - name: cache nextflow conda envs
         uses: actions/cache@v4
