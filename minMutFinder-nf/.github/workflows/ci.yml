@@ -1,0 +1,79 @@
+# Continuous integration for minMutFinder: run the pipeline end-to-end on
+# synthetic data and assert that every sample produced real QC outputs.
+#
+# The pipeline has two regression hazards this workflow guards against:
+#   1. fastp_qc tasks must receive their own sample's FASTQs (no cross-wiring),
+#      so the manifest/sample id is checked in the fastp JSON.
+#   2. manifest / scan mode inputs must stage as real symlinks, never as text
+#      files containing a path, so QC FASTQs and fastp JSONs are non-empty.
+
+name: CI
+
+on:
+  push:
+    branches: [main, NF26_2]
+  pull_request:
+    branches: [main]
+
+env:
+  NEXTFLOW_VER: '26.10.5'
+
+jobs:
+  e2e-test:
+    name: e2e (${{ matrix.nf }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        nf: [26.10.5]
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      - name: set up java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: install nextflow ${{ matrix.nf }}
+        run: |
+          curl -sL https://github.com/nextflow-io/nextflow/releases/download/v${{ matrix.nf }}/nextflow | bash -s "${HOME}/.local/bin" --dir "${HOME}/.local/bin"
+          chmod +x "${HOME}/.local/bin/nextflow"
+          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
+
+      - name: cache nextflow conda envs
+        uses: actions/cache@v4
+        with:
+          path: ~/.conda/envs
+          key: nf-conda-${{ runner.os }}-${{ matrix.nf }}
+          restore-keys: |
+            nf-conda-${{ runner.os }}-${{ matrix.nf }}
+
+      - name: run pipeline (manifest mode)
+        id: run_manifest
+        run: |
+          nextflow run minMutFinder.nf \
+            --manifest synth_manifest.csv \
+            --ref_seq resources/cmv_cds.fasta \
+            --out_path /tmp/nf_ci_manifest || { echo "::error::manifest run failed" ; exit 1; }
+
+      - name: run pipeline (scan mode)
+        id: run_scan
+        run: |
+          nextflow run minMutFinder.nf \
+            --inputReads synth_data \
+            --ref_seq resources/cmv_cds.fasta \
+            --out_path /tmp/nf_ci_scan || { echo "::error::scan run failed" ; exit 1; }
+
+      - name: verify outputs
+        run: |
+          python3 .github/workflows/verify_outputs.py /tmp/nf_ci_manifest /tmp/nf_ci_scan
+
+      - name: upload qc report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: multiqc-report-${{ matrix.nf }}
+          path: /tmp/nf_ci_manifest/multiqc_report/
+          retention-days: 30
