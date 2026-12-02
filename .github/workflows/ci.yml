@@ -47,6 +47,7 @@ jobs:
       - name: run pipeline (manifest mode)
         id: run_manifest
         run: |
+          cd minMutFinder-nf
           nextflow run minMutFinder.nf \
             --manifest synth_manifest.csv \
             --ref_seq resources/cmv_cds.fasta \
@@ -55,6 +56,7 @@ jobs:
       - name: run pipeline (scan mode)
         id: run_scan
         run: |
+          cd minMutFinder-nf
           nextflow run minMutFinder.nf \
             --inputReads synth_data \
             --ref_seq resources/cmv_cds.fasta \
@@ -62,6 +64,7 @@ jobs:
 
       - name: verify outputs
         run: |
+          cd minMutFinder-nf
           python3 .github/workflows/verify_outputs.py /tmp/nf_ci_manifest /tmp/nf_ci_scan
 
       - name: upload qc report
