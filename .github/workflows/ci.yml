@@ -65,16 +65,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Miniconda
-        run: |
-          set -euo pipefail
-          # Nextflow uses `conda` to create the per-process environments (fastp, lofreq,
-          # minimap2, bcftools, samtools, multiqc); without it every tool env fails with
-          # "conda: command not found".
-          wget -qO miniconda.sh https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh
-          bash miniconda.sh -b -p $HOME/miniconda
-          echo "$HOME/miniconda/bin" >> $GITHUB_PATH
-          conda --version
+      - name: Setup conda
+        uses: conda-incubator/setup-conda@v1
+        with:
+          conda-packages: [miniconda]
 
       - name: Install Nextflow
         run: |
