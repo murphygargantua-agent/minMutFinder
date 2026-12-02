@@ -55,7 +55,7 @@ jobs:
         run: |
           cd minMutFinder-nf
           nextflow run minMutFinder.nf \
-            --manifest synth_manifest.csv \
+            --manifest ci_manifest.csv \
             --ref_seq resources/cmv_cds.fasta \
             --out_path /tmp/nf_ci_manifest || { echo "::error::manifest run failed" ; exit 1; }
 
