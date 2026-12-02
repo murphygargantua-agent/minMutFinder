@@ -440,9 +440,8 @@ Beginning of analysis:
     def (rfasta, rfasta_fai) = ref_faidx(ch_ref_seq, ch_out_dir)
 
     // fastp_qc now emits one tuple per sample: [sample_name, [fqr1, fqr2, fqUPr1, fqUPr2]],
-    // keyed on out_dir.baseName. Join it with the per-sample channel by sample name so
-    // QC files always stay with their own sample's reads — pairing by index would let
-    // completion order cross-wire whole samples.
+    // keyed on out_dir.baseName. .join() aligns both channels by that key so QC files
+    // always stay with their own sample's reads regardless of task completion order.
     def fastp_out = fastp_qc(ch_r1, ch_r2, ch_out_dir)
 
     def per_sample = ch.map { e -> [e[0], e] }.join(fastp_out)
@@ -472,7 +471,8 @@ Beginning of analysis:
     // ---------------------------------------------------------------------------
 
     // map_to_reference outputs are [sample_name, [sam_path, bam_path]] tuples keyed on
-    // out_dir.baseName, so they can be joined directly with the out_dir channel.
+    // out_dir.baseName. .join() aligns both channels by that key so the out_dir always
+    // stays with its own SAM/BAM regardless of task completion order.
     def aligned1 = ch_out_dir.map { e -> [e.tokenize('/').last(), e] }.join(map_out)
     def a_out_dir = aligned1.map { e -> e[1] }
     def a_map_sam = aligned1.map { e -> e[2][0] }
@@ -481,14 +481,13 @@ Beginning of analysis:
     def variant_calling_out = variant_calling(a_out_dir, a_map_sam, a_map_bam)
 
     // Stage 2: join lofreq outputs (one tuple with all 5 paths per sample) with the
-    // out_dir channel, then extract plain paths by index.
+    // out_dir channel. .join() aligns by key so the VCF always stays with its own sample.
     def base = ch_out_dir.map { e -> [e.tokenize('/').last(), e] }
     def aligned_lofreq = base.join(variant_calling_out)
 
-    // consensus_building must receive BOTH values from the same channel. `.join()`
-    // emits in arrival order, so two separate join chains can end up with different
-    // element orders and Nextflow's element-wise zip silently cross-wires whole
-    // samples (S2 would receive S1's VCF). One channel = one order for both.
+    // consensus_building receives BOTH values from the same channel (aligned_lofreq), so
+    // the VCF and BAM always stay paired for the same sample. Its output is joined with
+    // `base` by key, keeping each sample's files together.
     def cons_out_dir = aligned_lofreq.map { e -> e[1] }
     def a_v_vcf      = aligned_lofreq.map { e -> e[2][2] }
     def a_v_bam      = aligned_lofreq.map { e -> e[2][0] }
@@ -499,7 +498,7 @@ Beginning of analysis:
     def consensus_building_out = consensus_building(cons_out_dir, a_v_vcf)
 
     // Stage 3: join bcftools outputs (now one tuple with all 6 paths per sample) with
-    // the base channel, then extract plain paths by index.
+    // the base channel. .join() aligns by key so each sample's files stay together.
     def aligned_bcftools = base.join(consensus_building_out)
 
     def a_v_vcf_gz   = aligned_bcftools.map { e -> e[2][0] }
