@@ -75,8 +75,8 @@ process protein_analysis {
         # A failed protein must abort the whole per-sample process instead of silently
         # skipping the `stopper` record — otherwise `wait_for_out_muts` never merges and
         # downstream processes die on a missing file.
-        if [[ $? -ne 0 ]]; then
-            echo "ERROR: by_protein_analysis.py failed for protein $prot" >&2
+        if [[ \$? -ne 0 ]]; then
+            echo "ERROR: by_protein_analysis.py failed for protein \$prot" >&2
             exit 1
         fi
         echo \$prot >> ${out_dir}/mutations/stopper
