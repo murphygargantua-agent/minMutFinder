@@ -1,0 +1,130 @@
+name: minMutFinder CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Prevent duplicate runs on the same commit (a push + PR to the same ref would otherwise
+# both trigger the workflow and waste compute).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Job 1: pipeline compilation check. `nextflow lint` validates every `.nf` file
+  # in the pipeline so a broken script never reaches a full run.
+  # ---------------------------------------------------------------------------
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Nextflow
+        run: |
+          set -euo pipefail
+          wget -qO- https://get.nextflow.io | bash
+          sudo mv nextflow /usr/local/bin/ || true
+          nextflow -version
+
+      - name: Lint pipeline
+        run: |
+          cd minMutFinder-nf
+          nextflow lint minMutFinder.nf
+
+  # ---------------------------------------------------------------------------
+  # Job 2: unit tests for the orchestration layer. The mock `nextflow` in
+  # tests/mock replaces the binary, so no bioinformatics tools are needed.
+  # ---------------------------------------------------------------------------
+  units:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run orchestration unit tests
+        run: |
+          chmod +x tests/test_run_multi.sh
+          bash tests/test_run_multi.sh
+
+  # ---------------------------------------------------------------------------
+  # Job 3: end-to-end pipeline run on synthetic data. Runs the full chain
+  # (fastp → minimap2 → lofreq → bcftools → byProteinAnalysis × 169 CDSs → merge)
+  # and verifies every output layer is populated. This is the real gate for the
+  # QC-metrics-per-CDS logic: every CDS in the multi-sequence reference must
+  # receive a per-protein qc_metrics.csv, even one with no variants.
+  # ---------------------------------------------------------------------------
+  e2e:
+    runs-on: ubuntu-latest
+    needs: [lint, units]
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Nextflow
+        run: |
+          set -euo pipefail
+          wget -qO- https://get.nextflow.io | bash
+          sudo mv nextflow /usr/local/bin/ || true
+          nextflow -version
+
+      - name: Run pipeline on synthetic data
+        run: |
+          cd minMutFinder-nf
+          nextflow run minMutFinder.nf \
+            --manifest synth_manifest.csv \
+            --ref_seq resources/cmv_cds.fasta \
+            --out_path /tmp/mm_ci_out \
+            --annotate no \
+            --syn_muts no
+
+      - name: Verify merged outputs
+        run: |
+          set -euo pipefail
+          OUT=/tmp/mm_ci_out
+          test -f "$OUT/all_mutations.csv" || { echo "all_mutations.csv missing"; exit 1; }
+          test -f "$OUT/all_qc_metrics.csv" || { echo "all_qc_metrics.csv missing"; exit 1; }
+          # header + one row per sample (3 synthetic samples)
+          n=$(wc -l < "$OUT/all_mutations.csv")
+          echo "all_mutations.csv: $n lines"
+          test "$n" -ge 4 || { echo "all_mutations.csv too short"; exit 1; }
+          # qc table: 6 metrics per CDS (length, n_percentage, coverage, median, Q1, Q3)
+          n=$(wc -l < "$OUT/all_qc_metrics.csv")
+          echo "all_qc_metrics.csv: $n lines"
+          test "$n" -ge 100 || { echo "all_qc_metrics.csv too short"; exit 1; }
+
+      - name: Verify per-sample per-CDS QC files
+        run: |
+          set -euo pipefail
+          OUT=/tmp/mm_ci_out
+          for s in Synth00 Synth01 Synth02; do
+            test -d "$OUT/$s" || { echo "$s output dir missing"; exit 1; }
+            # every CDS in the reference (169) gets a per-protein qc CSV + depth TSV
+            n=$(find "$OUT/$s/qc" -name "*_qc_metrics.csv" | wc -l)
+            echo "$s: $n per-protein QC files"
+            test "$n" -eq 169 || { echo "$s: expected 169 per-protein QC files, got $n"; exit 1; }
+            n=$(find "$OUT/$s/assembly" -name "*_depth.tsv" | wc -l)
+            echo "$s: $n depth TSVs"
+            test "$n" -eq 169 || { echo "$s: expected 169 depth TSVs, got $n"; exit 1; }
+          done
+
+      - name: Verify merged mutations contain the synthetic SNVs
+        run: |
+          set -euo pipefail
+          OUT=/tmp/mm_ci_out
+          # the synthetic dataset carries known SNVs at RL1 positions 683/700/806/882
+          muts=$(cut -d, -f2 "$OUT/all_mutations.csv" | grep -c "RL1|NC_006273.2" || true)
+          echo "RL1 mutations in all_mutations.csv: $muts"
+          test "$muts" -ge 1 || { echo "no RL1 mutations found"; exit 1; }
+
+      - name: Keep artifacts for debugging
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mm-ci-outputs
+          path: /tmp/mm_ci_out/
+          retention-days: 7
