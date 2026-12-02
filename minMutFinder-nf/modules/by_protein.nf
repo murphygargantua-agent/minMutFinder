@@ -72,6 +72,13 @@ process protein_analysis {
         echo -e ""\$prot" is the protein fasta name"
     export PYTHONPATH=;
         python $projectDir/bin/by_protein_analysis.py --out-dir ${out_dir} --ref-seq ${ref_seq} --sample ${out_dir.baseName} --prot "\$prot"
+        # A failed protein must abort the whole per-sample process instead of silently
+        # skipping the `stopper` record — otherwise `wait_for_out_muts` never merges and
+        # downstream processes die on a missing file.
+        if [[ $? -ne 0 ]]; then
+            echo "ERROR: by_protein_analysis.py failed for protein $prot" >&2
+            exit 1
+        fi
         echo \$prot >> ${out_dir}/mutations/stopper
     done < ${out_dir}/assembly/prot_names.txt
     """

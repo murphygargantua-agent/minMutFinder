@@ -52,6 +52,10 @@ process wait_for_out_muts {
         done
 #        sed -i 1i"SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,Nt_mutation,Mutation_frequency" ${out_dir}/mutations/${out_dir.baseName}_mutations.csv
 #        sed -i '' '1i\\SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,Nt_mutation,Mutation_frequency' ${out_dir}/mutations/${out_dir.baseName}_mutations.csv
+    else
+        # `stopper` is incomplete (a protein failed / is still running): `viz_no_annotate`
+        # always reads this file, so write an empty table instead of leaving it missing.
+        echo "SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,Nt_mutation,Mutation_frequency" > ${out_dir}/mutations/${out_dir.baseName}_mutations.csv
     fi
     """
 }
