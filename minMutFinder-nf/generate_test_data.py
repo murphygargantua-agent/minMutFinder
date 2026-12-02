@@ -19,18 +19,21 @@ def make_read(length=150):
     return f"@read_{seq[:8]}\n{seq}\n+\n{qual}\n"
 
 
+def revcomp(s):
+    comp = str.maketrans("ACGT", "TGCA")
+    return s.translate(comp)[::-1]
+
+
 def main(out_dir):
     os.makedirs(os.path.join(out_dir, "synth_data"), exist_ok=True)
     for i in range(3):
         sample = f"Synth{i:02d}"
         r1, r2 = [], []
         for j in range(100):
-            read = make_read()
-            # reverse complement for R2
-            comp = str.maketrans("ACGT", "TGCA")
-            rc = read[1:].translate(comp)[::-1]
-            r1.append(read)
-            r2.append(f"@read_{read.split()[0][1:]}_R2\n{rc}\n+\n" + read.splitlines()[3])
+            hdr, seq, plus, qual = make_read().splitlines()
+            rc_seq = revcomp(seq)
+            r1.append(f"{hdr}\n{seq}\n+\n{qual}\n")
+            r2.append(f"{hdr}_R2\n{rc_seq}\n+\n{qual}\n")
         for suffix, reads in (("R1", r1), ("R2", r2)):
             path = os.path.join(out_dir, "synth_data", f"{sample}_{suffix}.fq.gz")
             with gzip.open(path, "wt") as fh:
