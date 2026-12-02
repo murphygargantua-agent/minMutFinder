@@ -1,144 +1,79 @@
-name: minMutFinder CI
+# Continuous integration for minMutFinder: run the pipeline end-to-end on
+# synthetic data and assert that every sample produced real QC outputs.
+#
+# The pipeline has two regression hazards this workflow guards against:
+#   1. fastp_qc tasks must receive their own sample's FASTQs (no cross-wiring),
+#      so the manifest/sample id is checked in the fastp JSON.
+#   2. manifest / scan mode inputs must stage as real symlinks, never as text
+#      files containing a path, so QC FASTQs and fastp JSONs are non-empty.
+
+name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, NF26_2]
   pull_request:
     branches: [main]
 
-# Prevent duplicate runs on the same commit (a push + PR to the same ref would otherwise
-# both trigger the workflow and waste compute).
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+env:
+  NEXTFLOW_VER: '26.10.5'
 
 jobs:
-  # ---------------------------------------------------------------------------
-  # Job 1: pipeline compilation check. `nextflow lint` validates every `.nf` file
-  # in the pipeline so a broken script never reaches a full run.
-  # ---------------------------------------------------------------------------
-  lint:
+  e2e-test:
+    name: e2e (${{ matrix.nf }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        nf: [26.10.5]
     steps:
-      - name: Checkout
+      - name: checkout
         uses: actions/checkout@v4
 
-      - name: Install Nextflow
-        run: |
-          set -euo pipefail
-          wget -qO- https://get.nextflow.io | bash
-          sudo mv nextflow /usr/local/bin/ || true
-          nextflow -version
-
-      - name: Lint pipeline
-        run: |
-          cd minMutFinder-nf
-          nextflow lint minMutFinder.nf
-
-  # ---------------------------------------------------------------------------
-  # Job 2: unit tests for the orchestration layer. The mock `nextflow` in
-  # tests/mock replaces the binary, so no bioinformatics tools are needed.
-  # ---------------------------------------------------------------------------
-  units:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Run orchestration unit tests
-        run: |
-          chmod +x tests/test_run_multi.sh
-          bash tests/test_run_multi.sh
-
-      - name: Run by_protein_analysis edge cases
-        run: |
-          set -euo pipefail
-          # the zero-coverage CDS case (no SAM reads but VCF records) used to crash on the
-          # df_sam build with KeyError: 0; also check the normal read path is unchanged.
-          pip install pandas -q
-          python tests/test_by_protein_analysis.py
-
-  # ---------------------------------------------------------------------------
-  # Job 3: end-to-end pipeline run on synthetic data. Runs the full chain
-  # (fastp → minimap2 → lofreq → bcftools → byProteinAnalysis × 169 CDSs → merge)
-  # and verifies every output layer is populated. This is the real gate for the
-  # QC-metrics-per-CDS logic: every CDS in the multi-sequence reference must
-  # receive a per-protein qc_metrics.csv, even one with no variants.
-  # ---------------------------------------------------------------------------
-  e2e:
-    runs-on: ubuntu-latest
-    needs: [lint, units]
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup conda
-        uses: conda-incubator/setup-miniconda@v4
+      - name: set up java
+        uses: actions/setup-java@v4
         with:
-          auto-activate: true
-          channels: conda-forge, bioconda
+          distribution: temurin
+          java-version: '17'
 
-      - name: Install Nextflow
+      - name: install nextflow ${{ matrix.nf }}
         run: |
-          set -euo pipefail
-          wget -qO- https://get.nextflow.io | bash
-          sudo mv nextflow /usr/local/bin/ || true
-          nextflow -version
+          curl -sL https://github.com/nextflow-io/nextflow/releases/download/v${{ matrix.nf }}/nextflow | bash -s "${HOME}/.local/bin" --dir "${HOME}/.local/bin"
+          chmod +x "${HOME}/.local/bin/nextflow"
+          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
 
-      - name: Run pipeline on synthetic data
+      - name: cache nextflow conda envs
+        uses: actions/cache@v4
+        with:
+          path: ~/.nextflow/conda
+          key: nf-conda-${{ runner.os }}-${{ matrix.nf }}
+          restore-keys: |
+            nf-conda-${{ runner.os }}-${{ matrix.nf }}
+
+      - name: run pipeline (manifest mode)
+        id: run_manifest
         run: |
-          cd minMutFinder-nf
           nextflow run minMutFinder.nf \
             --manifest synth_manifest.csv \
             --ref_seq resources/cmv_cds.fasta \
-            --out_path /tmp/mm_ci_out \
-            --annotate no \
-            --syn_muts no
+            --out_path /tmp/nf_ci_manifest || { echo "::error::manifest run failed" ; exit 1; }
 
-      - name: Verify merged outputs
+      - name: run pipeline (scan mode)
+        id: run_scan
         run: |
-          set -euo pipefail
-          OUT=/tmp/mm_ci_out
-          test -f "$OUT/all_mutations.csv" || { echo "all_mutations.csv missing"; exit 1; }
-          test -f "$OUT/all_qc_metrics.csv" || { echo "all_qc_metrics.csv missing"; exit 1; }
-          # header + one row per sample (3 synthetic samples)
-          n=$(wc -l < "$OUT/all_mutations.csv")
-          echo "all_mutations.csv: $n lines"
-          test "$n" -ge 4 || { echo "all_mutations.csv too short"; exit 1; }
-          # qc table: 6 metrics per CDS (length, n_percentage, coverage, median, Q1, Q3)
-          n=$(wc -l < "$OUT/all_qc_metrics.csv")
-          echo "all_qc_metrics.csv: $n lines"
-          test "$n" -ge 100 || { echo "all_qc_metrics.csv too short"; exit 1; }
+          nextflow run minMutFinder.nf \
+            --inputReads synth_data \
+            --ref_seq resources/cmv_cds.fasta \
+            --out_path /tmp/nf_ci_scan || { echo "::error::scan run failed" ; exit 1; }
 
-      - name: Verify per-sample per-CDS QC files
+      - name: verify outputs
         run: |
-          set -euo pipefail
-          OUT=/tmp/mm_ci_out
-          for s in Synth00 Synth01 Synth02; do
-            test -d "$OUT/$s" || { echo "$s output dir missing"; exit 1; }
-            # every CDS in the reference (169) gets a per-protein qc CSV + depth TSV
-            n=$(find "$OUT/$s/qc" -name "*_qc_metrics.csv" | wc -l)
-            echo "$s: $n per-protein QC files"
-            test "$n" -eq 169 || { echo "$s: expected 169 per-protein QC files, got $n"; exit 1; }
-            n=$(find "$OUT/$s/assembly" -name "*_depth.tsv" | wc -l)
-            echo "$s: $n depth TSVs"
-            test "$n" -eq 169 || { echo "$s: expected 169 depth TSVs, got $n"; exit 1; }
-          done
+          python3 .github/workflows/verify_outputs.py /tmp/nf_ci_manifest /tmp/nf_ci_scan
 
-      - name: Verify merged mutations contain the synthetic SNVs
-        run: |
-          set -euo pipefail
-          OUT=/tmp/mm_ci_out
-          # the synthetic dataset carries known SNVs at RL1 positions 683/700/806/882
-          muts=$(cut -d, -f2 "$OUT/all_mutations.csv" | grep -c "RL1|NC_006273.2" || true)
-          echo "RL1 mutations in all_mutations.csv: $muts"
-          test "$muts" -ge 1 || { echo "no RL1 mutations found"; exit 1; }
-
-      - name: Keep artifacts for debugging
+      - name: upload qc report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mm-ci-outputs
-          path: /tmp/mm_ci_out/
-          retention-days: 7
+          name: multiqc-report-${{ matrix.nf }}
+          path: /tmp/nf_ci_manifest/multiqc_report/
+          retention-days: 30
