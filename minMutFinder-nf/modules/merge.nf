@@ -1,0 +1,56 @@
+#!/usr/bin/env nextflow
+
+// This file is part of minMutFinder.
+//
+// minMutFinder is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// minMutFinder is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with minMutFinder. If not, see <https://www.gnu.org/licenses/>.
+//
+// Copyright (C) 2024 Respiratory Viruses Unit, Microbiology Department, Vall d'Hebron Hospital Universitari, Vall d'Hebron Institut de Recerca (VHIR), Vall d'Hebron Barcelona Hospital Campus, Passeig Vall d'Hebron 119-129, 08035 Barcelona, Spain
+
+process merge_mutations {
+    input:
+    path muts_csv
+    path out_root
+
+    output:
+    path "${out_root}/all_mutations.csv"
+
+    script:
+    """
+    echo "SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,Nt_mutation,Mutation_frequency" > ${out_root}/all_mutations.csv
+    for f in ${muts_csv}; do
+        if [[ -f "\$f" ]]; then
+            tail -n +2 "\$f" >> ${out_root}/all_mutations.csv
+        fi
+    done
+    """
+}
+
+process merge_qc {
+    input:
+    path qc_csv
+    path out_root
+
+    output:
+    path "${out_root}/all_qc_metrics.csv"
+
+    script:
+    """
+    echo "sample,test,score" > ${out_root}/all_qc_metrics.csv
+    for f in ${qc_csv}; do
+        if [[ -f "\$f" ]]; then
+            tail -n +2 "\$f" >> ${out_root}/all_qc_metrics.csv
+        fi
+    done
+    """
+}
