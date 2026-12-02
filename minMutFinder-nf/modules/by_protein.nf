@@ -41,8 +41,8 @@ process prot_names {
     DIR_SAMPLE=${out_dir}
     SAMPLE=${out_dir.baseName}
     ASSEMBLY=${out_dir}/assembly
-    grep -v "#" ${vcf_file} | cut -d\$'\t' -f1 | uniq > ${out_dir}/assembly/prot_names.txt
-    grep -v "#" ${vcf_file} | cut -d\$'\t' -f1 | uniq | awk -F "|" '{close(F); ID=\$0; gsub("^>", "", ID); F="'\${ASSEMBLY}/'"ID"_prot_name"} {print >> F}'
+    grep "^>" ${prot_variants_AF05_fasta} | sed 's/^>//' | awk '{print \$1}' | uniq > ${out_dir}/assembly/prot_names.txt
+    grep "^>" ${prot_variants_AF05_fasta} | sed 's/^>//' | awk -F "|" '{close(F); ID=\$0; gsub("^>", "", ID); F="'\${ASSEMBLY}/'"ID"_prot_name"} {print >> F}'
     """
 }
 
