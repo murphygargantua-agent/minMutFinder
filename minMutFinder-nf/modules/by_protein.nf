@@ -69,14 +69,12 @@ process protein_analysis {
     MUTATIONS=${out_dir}/mutations
     SAMPLE=${out_dir.baseName}
 
-    # Guard against re-running the pipeline into an output directory that already
-    # contains results. The QC metrics file is appended to, so a pre-existing
-    # qc_metrics.csv silently accumulates duplicate rows from previous runs.
-    if [[ -f ${out_dir}/qc/qc_metrics.csv ]]; then
-        echo "ERROR: ${out_dir}/qc/qc_metrics.csv already exists" >&2
-        echo "Remove the output directory (or point to a fresh one) and re-run." >&2
-        exit 1
-    fi
+    # Reset the QC metrics file before the per-protein loop. `by_protein_analysis.py`
+    # opens it in append mode, so a repeat run of this process would otherwise stack
+    # duplicate rows from the previous run. Truncating here keeps each run idempotent
+    # without blocking retries or re-runs (which the old guard did).
+    mkdir -p "${out_dir}/qc"
+    : > "${out_dir}/qc/qc_metrics.csv"
 
     while IFS= read -r prot; do
         echo -e ""\$prot" is the protein fasta name"
