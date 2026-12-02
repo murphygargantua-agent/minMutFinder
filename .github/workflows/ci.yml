@@ -50,6 +50,12 @@ jobs:
           restore-keys: |
             nf-conda-${{ runner.os }}-${{ matrix.nf }}
 
+      - name: generate synthetic test data (not tracked in git)
+        run: |
+          cd minMutFinder-nf
+          python3 generate_test_data.py .
+          ls synth_data/
+
       - name: run pipeline (manifest mode)
         id: run_manifest
         run: |
