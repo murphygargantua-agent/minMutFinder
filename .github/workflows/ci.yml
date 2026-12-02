@@ -76,7 +76,6 @@ jobs:
 
       - name: verify outputs
         run: |
-          cd minMutFinder-nf
           python3 .github/workflows/verify_outputs.py /tmp/nf_ci_manifest /tmp/nf_ci_scan
 
       - name: upload qc report
