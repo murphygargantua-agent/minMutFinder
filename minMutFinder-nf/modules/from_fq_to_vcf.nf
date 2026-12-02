@@ -51,8 +51,8 @@ process fastp_qc {
     conda 'bioconda::fastp=0.24.0'
 
     input:
-    path r1
-    path r2
+    file r1
+    file r2
     path out_dir
 
     output:
