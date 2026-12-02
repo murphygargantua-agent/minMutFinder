@@ -50,6 +50,14 @@ jobs:
           chmod +x tests/test_run_multi.sh
           bash tests/test_run_multi.sh
 
+      - name: Run by_protein_analysis edge cases
+        run: |
+          set -euo pipefail
+          # the zero-coverage CDS case (no SAM reads but VCF records) used to crash on the
+          # df_sam build with KeyError: 0; also check the normal read path is unchanged.
+          pip install pandas -q
+          python tests/test_by_protein_analysis.py
+
   # ---------------------------------------------------------------------------
   # Job 3: end-to-end pipeline run on synthetic data. Runs the full chain
   # (fastp → minimap2 → lofreq → bcftools → byProteinAnalysis × 169 CDSs → merge)
