@@ -45,8 +45,8 @@ def grep(file, pattern, tpe):
                     aux = True
         elif type(file) is pd.DataFrame:
             result = pd.DataFrame(columns=file.columns)
-            for column in range(0, file.shape[1]-1):
-                for row in range(0, file.shape[0]-1):
+            for column in range(0, file.shape[1]):
+                for row in range(0, file.shape[0]):
                     if pattern in file[column][row]:
                         if result.size > 0:
                             result = pd.concat([result, file.iloc[[row]]])
@@ -77,8 +77,8 @@ def grep(file, pattern, tpe):
                     aux = True
         elif type(file) is pd.DataFrame:
             result = pd.DataFrame(columns=file.columns)
-            for column in range(0, file.shape[1]-1):
-                for row in range(0, file.shape[0]-1):
+            for column in range(0, file.shape[1]):
+                for row in range(0, file.shape[0]):
                     if pattern not in file[column][row].to_string():
                         if result.size > 0:
                             result = pd.concat([result, file.iloc[[row]]])
