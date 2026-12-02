@@ -68,7 +68,7 @@ jobs:
       - name: Setup conda
         uses: conda-incubator/setup-conda@v1
         with:
-          conda-packages: [miniconda]
+          conda-packages: miniconda
 
       - name: Install Nextflow
         run: |
