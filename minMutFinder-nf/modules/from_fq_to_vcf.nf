@@ -56,10 +56,15 @@ process fastp_qc {
     path out_dir
 
     output:
-    file "${out_dir}/fastq/${out_dir.baseName}_qc_R1.fastq.gz"
-    file "${out_dir}/fastq/${out_dir.baseName}_qc_R2.fastq.gz"
-    file "${out_dir}/fastq/${out_dir.baseName}_qc_R1_unpaired.fastq.gz"
-    file "${out_dir}/fastq/${out_dir.baseName}_qc_R2_unpaired.fastq.gz"
+    // Emit all 4 QC files as ONE tuple per sample, keyed on out_dir.baseName.
+    // Pairing by key (not by index) guarantees the QC files always stay with
+    // their own sample's reads, regardless of task completion order.
+    tuple val(out_dir.baseName), path([
+        "${out_dir}/fastq/${out_dir.baseName}_qc_R1.fastq.gz",
+        "${out_dir}/fastq/${out_dir.baseName}_qc_R2.fastq.gz",
+        "${out_dir}/fastq/${out_dir.baseName}_qc_R1_unpaired.fastq.gz",
+        "${out_dir}/fastq/${out_dir.baseName}_qc_R2_unpaired.fastq.gz"
+    ])
 
     script:
     """

@@ -351,9 +351,10 @@ Beginning of analysis:
     // ---------------------------------------------------------------------------
     if (params.manifest) {
         // Manifest mode: read the CSV; each row becomes a [sample_name, r1, r2] tuple of
-        // canonical paths so scripts in isolated work dirs can always find the files.
+        // File objects so Nextflow stages them as real file inputs (symlinks into the work
+        // dir) rather than text files containing the path.
         def manifestChannel = channel.fromPath(params.manifest).splitCsv(header: true, quote: '"')
-            .map { row -> [row.sample_name, new File(row.r1).getCanonicalPath(), new File(row.r2).getCanonicalPath()] }
+            .map { row -> [row.sample_name, new File(row.r1).toPath(), new File(row.r2).toPath()] }
         manifestChannel.set { ch_samples }
     } else if (params.inputReads) {
         // Scan mode: auto-pair forward/reverse FASTQ files by name.
@@ -378,7 +379,7 @@ Beginning of analysis:
                 file.getParent().toString() == inputReads ?
                     file.getName().replaceAll(/(_R1|_R2|_R1_|_R2_).*/, '') : // flat: prefix as sample id
                     file.getParent().getName(),                            // nested: dir name
-                file.toString()
+                file                        // Path object — stages as a real symlink
               ]
             }
         def r2_files = channel.fromPath("$inputReads/{*,*/*}")
@@ -387,7 +388,7 @@ Beginning of analysis:
                 file.getParent().toString() == inputReads ?
                     file.getName().replaceAll(/(_R1|_R2|_R1_|_R2_).*/, '') : // flat: prefix as sample id
                     file.getParent().getName(),                            // nested: dir name
-                file.toString()
+                file                        // Path object — stages as a real symlink
               ]
             }
 
@@ -396,8 +397,8 @@ Beginning of analysis:
     } else {
         // Legacy single-sample mode: out_dir is the user-supplied out_path so the
         // per-sample naming behaviour (out_path.baseName) is preserved.
-        def r1 = params.r1 && !params.r1.equals(false) ? new File(params.r1).getCanonicalPath() : null
-        def r2 = params.r2 && !params.r2.equals(false) ? new File(params.r2).getCanonicalPath() : null
+        def r1 = params.r1 && !params.r1.equals(false) ? new File(params.r1).toPath() : null
+        def r2 = params.r2 && !params.r2.equals(false) ? new File(params.r2).toPath() : null
         channel.of([null, r1, r2]).set { ch_samples }
     }
 
@@ -438,11 +439,27 @@ Beginning of analysis:
     // now separate processes: a failure in one env never breaks the other.
     def (rfasta, rfasta_fai) = ref_faidx(ch_ref_seq, ch_out_dir)
 
-    def (qR1, qR2, qR1u, qR2u) = fastp_qc(ch_r1, ch_r2, ch_out_dir)
+    // fastp_qc now emits one tuple per sample: [sample_name, [fqr1, fqr2, fqUPr1, fqUPr2]],
+    // keyed on out_dir.baseName. Join it with the per-sample channel by sample name so
+    // QC files always stay with their own sample's reads — pairing by index would let
+    // completion order cross-wire whole samples.
+    def fastp_out = fastp_qc(ch_r1, ch_r2, ch_out_dir)
 
-    qc_metrics(ch_r1, ch_r2, ch_out_dir, ch_ref_seq, rfasta_fai, qR1, qR2, qR1u, qR2u)
+    def per_sample = ch.map { e -> [e[0], e] }.join(fastp_out)
+    // Result: [sample_name, [name, r1, r2, ref_seq, out_dir], [fqr1, fqr2, fqUPr1, fqUPr2]]
 
-    def map_out = map_to_reference(ch_r1, ch_r2, ch_ref_seq, ch_out_dir, rfasta_fai, qR1, qR2, qR1u, qR2u)
+    def p_r1      = per_sample.map { e -> e[1][1] }
+    def p_r2      = per_sample.map { e -> e[1][2] }
+    def p_ref_seq = per_sample.map { e -> e[1][3] }
+    def p_out_dir = per_sample.map { e -> e[1][4] }
+    def p_fqr1    = per_sample.map { e -> e[2][0] }
+    def p_fqr2    = per_sample.map { e -> e[2][1] }
+    def p_fqUPr1  = per_sample.map { e -> e[2][2] }
+    def p_fqUPr2  = per_sample.map { e -> e[2][3] }
+
+    qc_metrics(p_r1, p_r2, p_out_dir, p_ref_seq, rfasta_fai, p_fqr1, p_fqr2, p_fqUPr1, p_fqUPr2)
+
+    def map_out = map_to_reference(p_r1, p_r2, p_ref_seq, p_out_dir, rfasta_fai, p_fqr1, p_fqr2, p_fqUPr1, p_fqUPr2)
 
     // ---------------------------------------------------------------------------
     // ALIGNMENT FIX (CRITICAL): process-output channels emit values in *completion
