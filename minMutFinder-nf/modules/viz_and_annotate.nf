@@ -42,16 +42,9 @@ process wait_for_out_muts {
     """
 #    if [[ \$(wc -l ${out_dir}/assembly/prot_names.txt | cut -d\$' ' -f1) == \$(wc -l ${out_dir}/mutations/stopper | cut -d\$' ' -f1) ]]; then
     if [[ \$(awk 'END {print NR}' ${out_dir}/assembly/prot_names.txt) == \$(awk 'END {print NR}' ${out_dir}/mutations/stopper) ]]; then
-        rm ${out_dir}/mutations/stopper
-        echo "SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,Nt_mutation,Mutation_frequency" > ${out_dir}/mutations/${out_dir.baseName}_mutations.csv
-        for file in ${out_dir}/mutations/"${out_dir.baseName}"_*_mutations.csv; do
-            if [[ -f \$file ]]; then
-                tail -n +2 \$file >> ${out_dir}/mutations/${out_dir.baseName}_mutations.csv
-                rm \$file
-            fi
-        done
-#        sed -i 1i"SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,Nt_mutation,Mutation_frequency" ${out_dir}/mutations/${out_dir.baseName}_mutations.csv
-#        sed -i '' '1i\\SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,Nt_mutation,Mutation_frequency' ${out_dir}/mutations/${out_dir.baseName}_mutations.csv
+        # All proteins completed: the merged table (written by `protein_analysis`) is
+        # already in place, so just drop the marker file.
+        rm -f ${out_dir}/mutations/stopper
     else
         # `stopper` is incomplete (a protein failed / is still running): `viz_no_annotate`
         # always reads this file, so write an empty table instead of leaving it missing.

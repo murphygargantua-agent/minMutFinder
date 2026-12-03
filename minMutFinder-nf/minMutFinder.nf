@@ -326,6 +326,15 @@ Beginning of analysis:
     def (mut_csv, per_qc, per_depth) = protein_analysis(
         a_out_dir, ch_ref_seq, proteins, depth_tsv)
 
+    // ---------------------------------------------------------------------------
+    // CRITICAL FIX: Nextflow pairs process inputs element-wise by INDEX, not by
+    // sample. A sample with 3 per-protein CSVs emitted 3 elements from the glob
+    // output while `a_out_dir` had one element per *sample* — pairing by index
+    // silently cross-wired samples (out_dir from X, mutations from Y). The merge
+    // of per-protein CSVs now happens inside `protein_analysis`, which emits the
+    // single merged `<sample>_mutations.csv`, so every channel has exactly one
+    // element per sample and pairing is correct.
+    // ---------------------------------------------------------------------------
     def final_muts = wait_for_out_muts(
         a_out_dir, a_v_bam, a_v_bam_bai, a_v_vcf, a_v_sam, a_v_samfile, a_v_vcf_gz, a_v_vcf_gz_csi,
         a_v_af05_vcf, a_v_af05_vcf_gz, a_v_af05_vcf_gz_csi, a_v_af05_fasta,

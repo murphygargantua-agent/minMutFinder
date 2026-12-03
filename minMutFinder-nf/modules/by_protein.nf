@@ -57,10 +57,11 @@ process protein_analysis {
     file depth
 
     output:
-    path("${out_dir}/mutations/${out_dir.baseName}_*_mutations.csv"), optional: true
-    // file "${out_dir}/mutations/${out_dir.baseName}_*_mutations.csv"
-    // file "${out_dir}/variant_calling/sam_to_loop_*.sam"
-    // file "${out_dir}/variant_calling/samfile_*.tsv"
+    // Exactly ONE file per sample. The per-protein CSVs are merged into this single
+    // table by the script above, so `wait_for_out_muts` receives one element per
+    // sample — matching `a_out_dir` and keeping Nextflow's element-wise pairing
+    // from cross-wiring samples together.
+    path("${out_dir}/mutations/${out_dir.baseName}_mutations.csv"), optional: true
     file "${out_dir}/qc/*_qc_metrics.csv"
     file "${out_dir}/assembly/*_depth.tsv"
 
@@ -91,5 +92,19 @@ process protein_analysis {
         fi
         echo \$prot >> ${out_dir}/mutations/stopper
     done < ${out_dir}/assembly/prot_names.txt
+
+    # Merge the per-protein CSVs into a single sample-level table. This file is the
+    # declared output, so `wait_for_out_muts` receives exactly ONE element per sample
+    # (not one per CDS) — keeping Nextflow's element-wise input pairing aligned with
+    # the per-sample channels instead of cross-wiring samples together. The glob here
+    # only matches the per-protein CSVs because `<sample>_mutations.csv` does not exist
+    # yet when it expands (and the explicit guard covers resume runs where it might).
+    echo "SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,Nt_mutation,Mutation_frequency" > ${out_dir}/mutations/\${SAMPLE}_mutations.csv
+    for file in \${MUTATIONS}/\${SAMPLE}_*_mutations.csv; do
+        if [[ -f \$file && "\$file" != "${out_dir}/mutations/\${SAMPLE}_mutations.csv" ]]; then
+            tail -n +2 \$file >> ${out_dir}/mutations/\${SAMPLE}_mutations.csv
+            rm \$file
+        fi
+    done
     """
 }
