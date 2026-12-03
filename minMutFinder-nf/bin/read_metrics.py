@@ -60,14 +60,27 @@ reads_filt_qc = int(reads_filt_qc_paired) + int(reads_filt_qc_unpaired)
 
 qc_metrics = None
 if not os.path.isfile(QC_DIR + '/qc_metrics.csv'):
+    # Fresh file: write the header first, then the reads metrics
     qc_metrics = open(QC_DIR + '/qc_metrics.csv', 'w')
     print('QC metrics file created')
     qc_metrics.write('sample,test,score' + '\n')
-    qc_metrics.write(SAMPLE + ',reads_total,' + str(reads_total) + '\n')
-    qc_metrics.write(SAMPLE + ',reads_filt_qc,' + str(reads_filt_qc) + '\n')
-    qc_metrics.write(SAMPLE + ',reads_filt_qc_paired,' + str(reads_filt_qc_paired) + '\n')
-if qc_metrics is not None:
-    qc_metrics.close()
+else:
+    # The file may exist but be missing the header — `protein_analysis` truncates
+    # the file before appending per-protein rows, which deletes the header that this
+    # script wrote. Restore it so pandas never infers a data row as the header.
+    with open(QC_DIR + '/qc_metrics.csv', 'r') as infile:
+        lines = infile.readlines()
+    if not lines or not lines[0].startswith('sample,test,score'):
+        print('QC metrics header restored')
+        lines.insert(0, 'sample,test,score' + '\n')
+        with open(QC_DIR + '/qc_metrics.csv', 'w') as outfile:
+            outfile.writelines(lines)
+
+qc_metrics = open(QC_DIR + '/qc_metrics.csv', 'a')
+qc_metrics.write(SAMPLE + ',reads_total,' + str(reads_total) + '\n')
+qc_metrics.write(SAMPLE + ',reads_filt_qc,' + str(reads_filt_qc) + '\n')
+qc_metrics.write(SAMPLE + ',reads_filt_qc_paired,' + str(reads_filt_qc_paired) + '\n')
+qc_metrics.close()
 
 qc = pd.read_csv(qc_metrics_file, sep=',')
 
