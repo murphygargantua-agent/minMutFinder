@@ -47,7 +47,10 @@ def grep(file, pattern, tpe):
             result = pd.DataFrame(columns=file.columns)
             for column in range(0, file.shape[1]):
                 for row in range(0, file.shape[0]):
-                    if pattern in file[column][row]:
+                    # Convert to str first: numeric columns (e.g. a sample id like
+                    # `2868` read as int64) are not iterable and raise TypeError.
+                    value = str(file[column][row])
+                    if pattern in value:
                         if result.size > 0:
                             result = pd.concat([result, file.iloc[[row]]])
                         else:

@@ -74,7 +74,9 @@ process protein_analysis {
     # duplicate rows from the previous run. Truncating here keeps each run idempotent
     # without blocking retries or re-runs (which the old guard did).
     mkdir -p "${out_dir}/qc"
-    : > "${out_dir}/qc/qc_metrics.csv"
+    # Always write the header: `read_metrics.py` wrote it and a retry would fail on a
+    # headerless CSV (pandas then infers a data row as the header).
+    echo "sample,test,score" > "${out_dir}/qc/qc_metrics.csv"
 
     while IFS= read -r prot; do
         echo -e ""\$prot" is the protein fasta name"
