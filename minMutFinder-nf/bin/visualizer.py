@@ -32,25 +32,31 @@ def visualizer(tsv_check, csv, csv_muts, outd_p, outd_csv, genes, annotate, SAMP
 
         qc_T = pd.DataFrame(columns=['gene', 'Length', 'N_percentage', 'Coverage', 'Q1_Depth', 'Median_Depth', 'Q3_Depth'])
 
+        # Map each test name to its output column so rows can be missing (e.g.
+        # no depth metrics when the depth consensus TSV does not exist) without
+        # breaking the table construction.
+        test_to_column = {
+            'length_': 'Length',
+            'n_percentage_': 'N_percentage',
+            'coverage_': 'Coverage',
+            'median_': 'Median_Depth',
+            'Q1_': 'Q1_Depth',
+            'Q3_': 'Q3_Depth',
+        }
+
         for g in genes_list:
-            df = pd.concat(
-                [
-                    qc[qc.test.str.replace('length_', '') == g],
-                    qc[qc.test.str.replace('n_percentage_', '') == g],
-                    qc[qc.test.str.replace('coverage_', '') == g],
-                    qc[qc.test.str.replace('Q1_', '') == g],
-                    qc[qc.test.str.replace('median_', '') == g],
-                    qc[qc.test.str.replace('Q3_', '') == g]
-                ]
-            ).reset_index(drop=True)
+            # All QC rows for this protein, whatever subset actually exists.
+            df = qc[qc.test.str.replace(r'^(length_|n_percentage_|coverage_|Q1_|median_|Q3_)', '', regex=True) == g]
 
             if df.size > 0:
-                df = df.drop(['ref'], axis=1)
-                df = df.T
-                df = df[1:]
-                df.insert(0, 'gene', g)
-                df.columns = ['gene', 'Length', 'N_percentage', 'Coverage', 'Q1_Depth', 'Median_Depth', 'Q3_Depth']
-                qc_T.loc[len(qc_T.index)] = df.iloc[0]
+                row = {'gene': g}
+                for _, r in df.iterrows():
+                    test = str(r['test'])
+                    # Strip the leading 'length_'/'median_' etc. to find the column.
+                    for prefix, column in test_to_column.items():
+                        if test.startswith(prefix):
+                            row[column] = str(r['Count'])
+                qc_T.loc[len(qc_T.index)] = row
 
         fig2 = make_subplots(
             rows=1, cols=1,
