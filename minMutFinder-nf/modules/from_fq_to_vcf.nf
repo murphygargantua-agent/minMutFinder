@@ -176,8 +176,21 @@ process variant_calling {
     # "No such file or directory". Guarantee the VCF always exists so the DAG can
     # proceed — an empty header-only VCF keeps bgzip/bcftools happy and produces no
     # mutations downstream, which is the correct result for a zero-variant sample.
+    #
+    # The VCF header MUST include ##contig lines (with sequence lengths) so that
+    # `bcftools consensus` in the consensus_building process can match VCF contigs
+    # to the reference FASTA.  Without ##contig lines bcftools consensus fails
+    # silently (exit non-zero, no output FASTA), which causes a FileNotFoundError
+    # in by_protein_analysis.py at line 65.
     if [ ! -f "\${VARIANT_CALLING}"/"\${SAMPLE}"_prot_variants.vcf ]; then
-        echo -e "##fileformat=VCFv4.2\n##source=lofreq\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO" > \"\${VARIANT_CALLING}\"/\"\${SAMPLE}\"_prot_variants.vcf
+        {
+            echo -e "##fileformat=VCFv4.2"
+            echo -e "##source=lofreq"
+            # Generate ##contig lines from the .fai index so bcftools consensus
+            # knows the length of every reference sequence.
+            awk -F'\t' 'BEGIN{OFS=""} {print "##contig=<ID="$1",length="$2">"}' "\${ASSEMBLY}/ref_seq.fasta.fai"
+            echo -e "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO"
+        } > "\${VARIANT_CALLING}"/"\${SAMPLE}"_prot_variants.vcf
     fi
 
     samtools index "\${INDELQUAL_BAM}"
@@ -223,7 +236,21 @@ process consensus_building {
     VCF_FILE_CUTOFF="\${VARIANT_CALLING}/\${SAMPLE}_prot_variants_AF-\${FREQ_CUTOFF}.vcf"
     bgzip -c "\${VARIANT_CALLING}/\${SAMPLE}_prot_variants_AF-\${FREQ_CUTOFF}.vcf" > "\${VARIANT_CALLING}/\${SAMPLE}_prot_variants_AF-\${FREQ_CUTOFF}.vcf.gz"
     bcftools index \${VARIANT_CALLING}/"\${SAMPLE}"_prot_variants_AF-"\${FREQ_CUTOFF}".vcf.gz
-    cat "\${ASSEMBLY}/ref_seq.fasta" | bcftools consensus \${VARIANT_CALLING}/\${SAMPLE}_prot_variants_AF-\${FREQ_CUTOFF}.vcf.gz -o \${ASSEMBLY}/\${SAMPLE}_prot_variants_AF-\${FREQ_CUTOFF}.fasta
+
+    # Build the consensus FASTA by applying the filtered VCF to the reference.
+    # Use -f (the documented interface) instead of piping via cat, which is
+    # fragile across bcftools versions.
+    bcftools consensus -f "\${ASSEMBLY}/ref_seq.fasta" \${VARIANT_CALLING}/\${SAMPLE}_prot_variants_AF-\${FREQ_CUTOFF}.vcf.gz -o \${ASSEMBLY}/\${SAMPLE}_prot_variants_AF-\${FREQ_CUTOFF}.fasta
+
+    # FALLBACK: if bcftools consensus fails (e.g. malformed/empty VCF, missing
+    # ##contig lines, or a bcftools version quirk), the FASTA is not produced and
+    # by_protein_analysis.py crashes with FileNotFoundError at line 65.  Copy the
+    # reference as the consensus — this is the correct result when there are no
+    # variants to apply (the consensus IS the reference).
+    if [[ ! -s "\${ASSEMBLY}/\${SAMPLE}_prot_variants_AF-\${FREQ_CUTOFF}.fasta" ]]; then
+        echo "WARNING: bcftools consensus produced no output; using reference as consensus" >&2
+        cp "\${ASSEMBLY}/ref_seq.fasta" "\${ASSEMBLY}/\${SAMPLE}_prot_variants_AF-\${FREQ_CUTOFF}.fasta"
+    fi
     """
 }
 

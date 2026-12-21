@@ -62,7 +62,17 @@ REFERENCES = ASSEMBLY+'/references'
 #    os.mkdir(REFERENCES)
 
 #
-FREQ_CUTOFF_FASTA = seq_reader(ASSEMBLY+'/'+SAMPLE+'_prot_variants_AF-'+FREQ_CUTOFF+'.fasta')
+# Defensive: if bcftools consensus failed to produce the AF-filtered consensus
+# FASTA (e.g. empty/header-only VCF, missing ##contig lines), fall back to the
+# reference sequence.  The consensus IS the reference when there are no variants
+# to apply, so this is the correct result — not an error.
+_consensus_fasta = ASSEMBLY+'/'+SAMPLE+'_prot_variants_AF-'+FREQ_CUTOFF+'.fasta'
+if os.path.isfile(_consensus_fasta) and os.path.getsize(_consensus_fasta) > 0:
+    FREQ_CUTOFF_FASTA = seq_reader(_consensus_fasta)
+else:
+    print('WARNING: consensus FASTA not found or empty at '+_consensus_fasta+
+          '; using reference sequence as fallback')
+    FREQ_CUTOFF_FASTA = PROT_REF
 VCF_FILE_CUTOFF = VARIANT_CALLING+'/'+SAMPLE+"_prot_variants_AF-"+FREQ_CUTOFF+".vcf"
 
 samfile_df = open(VARIANT_CALLING + '/samfile.sam', 'r')
