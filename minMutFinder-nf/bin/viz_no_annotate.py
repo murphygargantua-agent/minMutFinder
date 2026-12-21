@@ -63,7 +63,15 @@ else:
     # df_depth = False
 
 annotate_df = pd.DataFrame()
-df_muts_ALL = pd.read_csv(MUTATIONS + '/' + SAMPLE + '_mutations.csv', sep=',')
+_muts_csv = MUTATIONS + '/' + SAMPLE + '_mutations.csv'
+if os.path.isfile(_muts_csv):
+    df_muts_ALL = pd.read_csv(_muts_csv, sep=',')
+else:
+    print('WARNING: mutations CSV not found at '+_muts_csv+
+          '; using empty DataFrame as fallback')
+    df_muts_ALL = pd.DataFrame(columns=[
+        "SampleID","Gene","Mutation_type","Aa_change",
+        "Type_of_aa_change","Nt_mutation","Mutation_frequency"])
 
 if syn_muts == 'no':
     df_muts_ALL = df_muts_ALL[df_muts_ALL.Mutation_type != "NO_MUTATION"]

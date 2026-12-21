@@ -195,7 +195,7 @@ for q in qc_rows.split('\n'):
 
 qc_metrics_protein_file.to_csv(QC_DIR+'/'+SAMPLE+'_'+header+'_qc_metrics.csv', sep=',', index=False)
 
-if grep(VCF_FILE_CUTOFF, header, 'bool'):
+if os.path.isfile(VCF_FILE_CUTOFF) and grep(VCF_FILE_CUTOFF, header, 'bool'):
 
         print('\nBeggining analyisis for protein '+header+'\n')
         vcf_header = grep(VCF_FILE_CUTOFF, '#C', 'text').replace('\n', '').replace('#', '').split('\t')

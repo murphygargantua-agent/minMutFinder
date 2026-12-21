@@ -50,6 +50,13 @@ process wait_for_out_muts {
         # always reads this file, so write an empty table instead of leaving it missing.
         echo "SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,Nt_mutation,Mutation_frequency" > ${out_dir}/mutations/${out_dir.baseName}_mutations.csv
     fi
+
+    # FINAL SAFETY NET: regardless of the stopper logic above, always ensure the
+    # merged CSV exists so downstream viz/annotate processes don't crash with
+    # FileNotFoundError on a missing mutations CSV.
+    if [ ! -f ${out_dir}/mutations/${out_dir.baseName}_mutations.csv ]; then
+        echo "SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,Nt_mutation,Mutation_frequency" > ${out_dir}/mutations/${out_dir.baseName}_mutations.csv
+    fi
     """
 }
 
