@@ -75,19 +75,13 @@ else:
     FREQ_CUTOFF_FASTA = PROT_REF
 VCF_FILE_CUTOFF = VARIANT_CALLING+'/'+SAMPLE+"_prot_variants_AF-"+FREQ_CUTOFF+".vcf"
 
-# Defensive: if samfile.sam is missing (e.g. variant_calling failed to produce it
-# or the file wasn't staged into out_dir), use an empty list so the script
-# continues instead of crashing.  An empty samfile_list means no reads will
-# match any protein, which is the correct result when there are no mapped reads.
+# Path to the mapped-reads SAM produced by variant_calling.  We no longer load
+# the whole file into memory; instead the VCF-aware block below streams through
+# it once per protein to extract only the reads matching that CDS.
 _samfile_path = VARIANT_CALLING + '/samfile.sam'
-if os.path.isfile(_samfile_path):
-    samfile_df = open(_samfile_path, 'r')
-    samfile_list = [line.strip().split('\t') for line in samfile_df if line.strip()]
-    samfile_df.close()
-else:
+if not os.path.isfile(_samfile_path):
     print('WARNING: samfile.sam not found at '+_samfile_path+
           '; using empty read list as fallback')
-    samfile_list = []
 
 df_muts_ALL = pd.DataFrame(
     columns=[
@@ -205,25 +199,46 @@ if os.path.isfile(VCF_FILE_CUTOFF) and grep(VCF_FILE_CUTOFF, header, 'bool'):
             if len(v.split('\t')) == len(vcf_header):
                 vcf_prot.loc[len(vcf_prot)] = v.split('\t')
 
-        samfile_prot, max_read_len = [], 0
-        for list_line in samfile_list:
-            if len(list_line) >= 10:
-                if header == list_line[2]:
-                    if max_read_len < len(list_line[9]):
-                        max_read_len = len(list_line[9])
-                    samfile_prot.append('\t'.join(list_line))
-        max_read_aa_len = max_read_len//3
-        if (max_read_len % 3) != 0:
+        samfile_prot_tsv = VARIANT_CALLING + '/samfile_' + header + '.tsv'
+        max_read_len = 0
+        sam_exists = os.path.isfile(_samfile_path)
+        if sam_exists:
+            with open(_samfile_path, 'r') as sam_in, open(samfile_prot_tsv, 'w') as sam_out:
+                for line in sam_in:
+                    if not line.strip() or line.startswith('@'):
+                        continue
+                    fields = line.rstrip('\n').split('\t')
+                    if len(fields) < 11:
+                        continue
+                    if fields[2] != header:
+                        continue
+                    read_len = len(fields[9])
+                    if read_len > max_read_len:
+                        max_read_len = read_len
+                    sam_out.write(line)
+        max_read_aa_len = max_read_len // 3
+        if max_read_len % 3:
             max_read_aa_len += 1
 
-        if samfile_prot:
-            df_sam = pd.DataFrame(pd.DataFrame(samfile_prot)[0].str.split(pat='\t').to_list())
-            df_sam.to_csv(VARIANT_CALLING+'/samfile_'+header+'.tsv', sep='\t', index=False, header=None)
-
-            df_sam[3] = pd.to_numeric(df_sam[3])
+        if (sam_exists and os.path.getsize(samfile_prot_tsv) > 0):
             VCF_FILE = ASSEMBLY+'/'+SAMPLE+'_'+header+'_prot_variants_AF-'+FREQ_CUTOFF+'.vcf'
             SAM_TO_LOOP = VARIANT_CALLING+'/sam_to_loop_'+header+'.sam'
             READS_MULTIFASTA = VARIANT_CALLING+'/reads_multifasta_'+header+'.fasta'
+
+            def _write_sam_range(in_path, out_path, range_min, range_max):
+                """Stream the per-protein SAM file and write reads whose POS
+                falls inside [range_min, range_max]."""
+                with open(in_path, 'r') as sam_in, open(out_path, 'w') as sam_out:
+                    for line in sam_in:
+                        fields = line.rstrip('\n').split('\t')
+                        if len(fields) < 4:
+                            continue
+                        try:
+                            pos = int(fields[3])
+                        except ValueError:
+                            continue
+                        if range_min <= pos <= range_max:
+                            sam_out.write(line)
 
             if vcf_prot.size > 0:
                 vcf_prot.POS = pd.to_numeric(vcf_prot.POS)
@@ -361,9 +376,7 @@ if os.path.isfile(VCF_FILE_CUTOFF) and grep(VCF_FILE_CUTOFF, header, 'bool'):
                                 range_max = minimum + max_read_len
                                 # take from samfile regioninside rangemax and rangemin
 
-                            sam_to_loop = df_sam[df_sam[3] >= range_min][df_sam[df_sam[3] >= range_min][3] <= range_max]
-                            sam_to_loop = sam_to_loop.reset_index(drop=True)
-                            sam_to_loop.to_csv(SAM_TO_LOOP, index=False, sep='\t', header=None)
+                            _write_sam_range(samfile_prot_tsv, SAM_TO_LOOP, range_min, range_max)
                             minimum += 203
 
                             reads_fasta = reads_assembler(SAM_TO_LOOP, '')
@@ -374,9 +387,7 @@ if os.path.isfile(VCF_FILE_CUTOFF) and grep(VCF_FILE_CUTOFF, header, 'bool'):
                         range_max, range_min = maximum + 3, minimum - max_read_len
                         print(range_min)
                         print(range_max)
-                        sam_to_loop = df_sam[df_sam[3] >= range_min][df_sam[df_sam[3] >= range_min][3] <= range_max]
-                        sam_to_loop = sam_to_loop.reset_index(drop=True)
-                        sam_to_loop.to_csv(SAM_TO_LOOP, index=False, sep='\t', header=None)
+                        _write_sam_range(samfile_prot_tsv, SAM_TO_LOOP, range_min, range_max)
                         reads_fasta = reads_assembler(SAM_TO_LOOP, '')
                         with open(READS_MULTIFASTA, "a+") as ofile:
                             ofile.write(reads_fasta+'\n')
