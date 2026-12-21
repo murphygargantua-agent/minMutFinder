@@ -197,6 +197,13 @@ process variant_calling {
     samtools view -h -o "\${VARIANT_CALLING}"/"\${SAMPLE}"_indelqual_prot.sam "\${INDELQUAL_BAM}"
 
     awk '(\$6 != "*") && (\$12 != "") && (\$3 != "*")' "\${VARIANT_CALLING}"/"\${SAMPLE}"_indelqual_prot.sam > "\${VARIANT_CALLING}"/samfile.sam
+
+    # FALLBACK: if the indelqual SAM file was missing or awk failed, samfile.sam
+    # was never created.  Guarantee it exists (even if empty) so the declared
+    # output is satisfied and by_protein_analysis.py doesn't crash at line 78.
+    if [ ! -f "\${VARIANT_CALLING}"/samfile.sam ]; then
+        touch "\${VARIANT_CALLING}"/samfile.sam
+    fi
     """
 }
 

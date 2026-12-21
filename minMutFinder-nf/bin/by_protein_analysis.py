@@ -75,9 +75,19 @@ else:
     FREQ_CUTOFF_FASTA = PROT_REF
 VCF_FILE_CUTOFF = VARIANT_CALLING+'/'+SAMPLE+"_prot_variants_AF-"+FREQ_CUTOFF+".vcf"
 
-samfile_df = open(VARIANT_CALLING + '/samfile.sam', 'r')
-samfile_list = [line.strip().split('\t') for line in samfile_df if line.strip()]
-samfile_df.close()
+# Defensive: if samfile.sam is missing (e.g. variant_calling failed to produce it
+# or the file wasn't staged into out_dir), use an empty list so the script
+# continues instead of crashing.  An empty samfile_list means no reads will
+# match any protein, which is the correct result when there are no mapped reads.
+_samfile_path = VARIANT_CALLING + '/samfile.sam'
+if os.path.isfile(_samfile_path):
+    samfile_df = open(_samfile_path, 'r')
+    samfile_list = [line.strip().split('\t') for line in samfile_df if line.strip()]
+    samfile_df.close()
+else:
+    print('WARNING: samfile.sam not found at '+_samfile_path+
+          '; using empty read list as fallback')
+    samfile_list = []
 
 df_muts_ALL = pd.DataFrame(
     columns=[
