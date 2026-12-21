@@ -10,8 +10,8 @@
  */
 
 process {
-    cpus = 2
-    memory = '4GB'
+    cpus = 4
+    memory = '8GB'
     time = '30m'
 
     withName: 'create_dirs' {
@@ -21,113 +21,113 @@ process {
     }
 
     withName: 'check_ref' {
-        cpus = 1
-        memory = '1GB'
-        time = '1m'
-    }
-
-    withName: 'ref_faidx' {
-        cpus = 1
+        cpus = 2
         memory = '2GB'
         time = '5m'
     }
 
+    withName: 'ref_faidx' {
+        cpus = 2
+        memory = '4GB'
+        time = '5m'
+    }
+
     withName: 'fastp_qc' {
-        cpus = 4
-        memory = '4GB'
-        time = '60m'
-    }
-
-    withName: 'map_to_reference' {
-        cpus = 4
-        memory = '4GB'
-        time = '20m'
-    }
-
-    withName: 'variant_calling' {
-        cpus = 4
+        cpus = 8
         memory = '8GB'
         time = '60m'
     }
 
+    withName: 'map_to_reference' {
+        cpus = 8
+        memory = '8GB'
+        time = '20m'
+    }
+
+    withName: 'variant_calling' {
+        cpus = 8
+        memory = '16GB'
+        time = '60m'
+    }
+
     withName: 'consensus_building' {
-        cpus = 4
-        memory = '4GB'
+        cpus = 8
+        memory = '8GB'
         time = '20m'
     }
 
     withName: 'map_to_consensus' {
-        cpus = 4
-        memory = '4GB'
+        cpus = 8
+        memory = '8GB'
         time = '20m'
     }
 
     withName: 'consensus_depth' {
-        cpus = 2
-        memory = '4GB'
+        cpus = 4
+        memory = '8GB'
         time = '20m'
     }
 
     withName: 'qc_metrics' {
-        cpus = 2
-        memory = '4GB'
+        cpus = 4
+        memory = '8GB'
         time = '10m'
     }
 
     withName: 'prot_names' {
-        cpus = 1
-        memory = '1GB'
+        cpus = 2
+        memory = '2GB'
         time = '5m'
     }
 
     withName: 'protein_analysis' {
-        cpus = 4
-        memory = { 8.GB * task.attempt }
+        cpus = 8
+        memory = { 16.GB * task.attempt }
         time = '30m'
         errorStrategy = { task.exitStatus in [137, 143] ? 'retry' : 'terminate' }
         maxRetries = 3
     }
 
     withName: 'wait_for_out_muts' {
-        cpus = 1
-        memory = '1GB'
+        cpus = 2
+        memory = '2GB'
         time = '5m'
     }
 
     withName: 'visualize_no_annotate' {
-        cpus = 2
-        memory = '4GB'
+        cpus = 4
+        memory = '8GB'
         time = '10m'
     }
 
     withName: 'annotateAndViz' {
-        cpus = 2
-        memory = '4GB'
+        cpus = 4
+        memory = '8GB'
         time = '10m'
     }
 
     withName: 'merge_mutations' {
-        cpus = 2
-        memory = '4GB'
+        cpus = 4
+        memory = '8GB'
         time = '10m'
     }
 
     withName: 'merge_qc' {
-        cpus = 2
-        memory = '4GB'
+        cpus = 4
+        memory = '8GB'
         time = '10m'
     }
 
     withName: 'runMultiQC' {
-        cpus = 4
-        memory = '8GB'
+        cpus = 8
+        memory = '16GB'
         time = '30m'
     }
 }
 
 executor {
     name = 'local'
-    queueSize = 4
+    queueSize = 8
 }
 
 // Uncomment and edit for SLURM:
