@@ -188,7 +188,7 @@ process variant_calling {
             echo -e "##source=lofreq"
             # Generate ##contig lines from the .fai index so bcftools consensus
             # knows the length of every reference sequence.
-            awk -F'\t' 'BEGIN{OFS=""} {print "##contig=<ID="$1",length="$2">"}' "\${ASSEMBLY}/ref_seq.fasta.fai"
+            awk -F'\t' 'BEGIN{OFS=""} {print "##contig=<ID="\$1",length="\$2">"}' "\${ASSEMBLY}/ref_seq.fasta.fai"
             echo -e "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO"
         } > "\${VARIANT_CALLING}"/"\${SAMPLE}"_prot_variants.vcf
     fi
