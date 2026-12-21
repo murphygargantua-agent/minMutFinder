@@ -19,9 +19,9 @@ import sys
 
 
 def read_fastq_gz(path):
-    """Return the number of reads in a gzipped FASTQ."""
+    """Return the number of 4-line FASTQ records in a gzipped FASTQ."""
     with gzip.open(path, 'rt') as fh:
-        return sum(1 for line in fh if line.startswith('@'))
+        return sum(1 for _ in fh) // 4
 
 
 def check_run(run_dir):
@@ -62,8 +62,21 @@ def check_run(run_dir):
         up_r1 = run_dir / s / 'fastq' / f'{s}_qc_R1.fastq.gz'
         up_n1 = read_fastq_gz(up_r1)
         up_n2 = read_fastq_gz(run_dir / s / 'fastq' / f'{s}_qc_R2.fastq.gz')
-        if up_n1 != after['total_reads'] // 2:
-            problems.append(f'{s}: fastp after_filtering {after["total_reads"]} != QC R1 reads {up_n1} (cross-wire?)')
+        # fastp's after_filtering total_reads reports the number of *read ends* (R1+R2)
+        # that passed filtering. With --unpaired1/--unpaired2, fastp writes:
+        #   - paired surviving reads to _qc_R1/_qc_R2 (both R1 and R2 present)
+        #   - reads whose mate failed/dropped to _qc_R1_unpaired / _qc_R2_unpaired
+        # The JSON counts only the read ends that remain in a *pair* in the paired
+        # outputs; unpaired files are NOT included. So after_filtering should equal
+        # the number of 4-line FASTQ records in _qc_R1 (which equals _qc_R2), multiplied
+        # by 2.
+        if up_n1 * 2 != after['total_reads']:
+            problems.append(f"{s}: fastp after_filtering {after['total_reads']} != 2 * QC R1 records {up_n1} (cross-wire?)")
+
+        # Unpaired files must exist (fastp is asked to write them), but can be empty.
+        for unpaired in (f'{s}_qc_R1_unpaired.fastq.gz', f'{s}_qc_R2_unpaired.fastq.gz'):
+            if not (run_dir / s / 'fastq' / unpaired).exists():
+                problems.append(f'{s}: missing {unpaired}')
 
     # 3. merged tables list every sample
     for table in ['all_mutations.csv', 'all_qc_metrics.csv']:

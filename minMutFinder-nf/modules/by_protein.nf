@@ -100,11 +100,13 @@ process protein_analysis {
     # only matches the per-protein CSVs because `<sample>_mutations.csv` does not exist
     # yet when it expands (and the explicit guard covers resume runs where it might).
     echo "SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,Nt_mutation,Mutation_frequency" > ${out_dir}/mutations/\${SAMPLE}_mutations.csv
+    shopt -s nullglob
     for file in \${MUTATIONS}/\${SAMPLE}_*_mutations.csv; do
-        if [[ -f \$file && "\$file" != "${out_dir}/mutations/\${SAMPLE}_mutations.csv" ]]; then
-            tail -n +2 \$file >> ${out_dir}/mutations/\${SAMPLE}_mutations.csv
-            rm \$file
+        if [[ -f "\$file" && "\$file" != "${out_dir}/mutations/\${SAMPLE}_mutations.csv" ]]; then
+            tail -n +2 "\$file" >> ${out_dir}/mutations/\${SAMPLE}_mutations.csv
+            rm "\$file"
         fi
     done
+    shopt -u nullglob
     """
 }
