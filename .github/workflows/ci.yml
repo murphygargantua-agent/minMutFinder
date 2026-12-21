@@ -19,6 +19,41 @@ env:
   NEXTFLOW_VER: '26.10.5'
 
 jobs:
+  lint:
+    name: lint nextflow
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install nextflow
+        run: |
+          curl -sL https://github.com/nextflow-io/nextflow/releases/download/v${NEXTFLOW_VER}/nextflow -o /usr/local/bin/nextflow
+          chmod +x /usr/local/bin/nextflow
+          nextflow -version
+      - name: lint all .nf files
+        run: |
+          set -e
+          for nf in $(find minMutFinder-nf -name '*.nf'); do
+            echo "linting $nf"
+            nextflow lint "$nf"
+          done
+
+  units:
+    name: python unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: set up python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: install test dependencies
+        run: |
+          pip install pandas numpy plotly biopython
+      - name: run unit tests
+        run: |
+          python3 tests/test_by_protein_analysis.py
+          python3 tests/test_missing_file_guards.py
+
   e2e-test:
     name: e2e (${{ matrix.nf }})
     runs-on: ubuntu-latest
