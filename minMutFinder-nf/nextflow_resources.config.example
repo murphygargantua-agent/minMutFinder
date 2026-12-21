@@ -128,10 +128,19 @@ process {
 executor {
     name = 'local'
     queueSize = 8
+
+    // For SLURM, change name to 'slurm' and uncomment/adjust:
+    // name = 'slurm'
+    // queueSize = 20
+    // submitRateLimit = '5/1min'
 }
 
-// Uncomment and edit for SLURM:
-// slurm {
-//     partition = 'YOUR_PARTITION'
-//     // account = 'YOUR_ACCOUNT'
-// }
+process {
+    // For SLURM, uncomment and edit:
+    // queue = 'YOUR_PARTITION'
+    // clusterOptions = '--account=YOUR_ACCOUNT'
+}
+
+// The old top-level 'slurm { ... }' block is not recognized by Nextflow 26.x.
+// Use executor.name = 'slurm', process.queue for the partition, and
+// process.clusterOptions for the account.
