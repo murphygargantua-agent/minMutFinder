@@ -16,6 +16,10 @@ work/
 # Python/conda
 __pycache__/
 .conda/
+
+# Local resource configs (copy from .example)
+minMutFinder-nf/nextflow_resources.config
+
 # pipeline build outputs
 minMutFinder-nf/rel_out_*
 minMutFinder-nf/rel_test_*
