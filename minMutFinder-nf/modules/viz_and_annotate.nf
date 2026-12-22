@@ -100,3 +100,20 @@ process annotateAndViz {
     python3 $projectDir/bin/annotate_and_viz.py --out-dir ${out_dir} --annotate ${annotate} --ref-seq ${ref_seq} --prot-names ${out_dir}/assembly/prot_names.txt --syn-muts ${params.syn_muts}
     """
 }
+
+process tiling_viz {
+    conda 'conda-forge::python conda-forge::pandas conda-forge::numpy conda-forge::plotly conda-forge::biopython'
+
+    input:
+    val out_dir
+    file sam
+
+    output:
+    tuple val(out_dir.tokenize('/')[-1]), stdout
+
+    script:
+    """
+    export PYTHONPATH=;
+    python3 $projectDir/bin/tiling_viz.py --out-dir ${out_dir} --sample ${out_dir.tokenize('/')[-1]}
+    """
+}

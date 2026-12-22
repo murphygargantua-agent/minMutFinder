@@ -20,7 +20,7 @@
 include { create_dirs; check_ref } from './modules/initialization'
 include { ref_faidx; fastp_qc; map_to_reference; variant_calling; consensus_building; consensus_depth; map_to_consensus; qc_metrics } from './modules/from_fq_to_vcf'
 include { protein_analysis; prot_names } from './modules/by_protein'
-include { wait_for_out_muts; visualize_no_annotate; annotateAndViz } from './modules/viz_and_annotate'
+include { wait_for_out_muts; visualize_no_annotate; annotateAndViz; tiling_viz } from './modules/viz_and_annotate'
 include { runMultiQC } from './modules/multiqc'
 include { merge_mutations; merge_qc } from './modules/merge'
 
@@ -350,20 +350,38 @@ Beginning of analysis:
     // The `.collect()` call reduces each channel to a single list so the merge
     // process is executed once with every sample.
     // ---------------------------------------------------------------------------
+    // Channel element order is not stable across runs (joins emit in completion
+    // order), so sort collected path lists by name: otherwise merge_mutations /
+    // merge_qc / runMultiQC get a different input order each run, change task hash
+    // and re-run on every -resume.
     def all_muts = b8.map { s -> s.final_muts }.collect()
+        .map { xs -> xs.sort { a, b -> a.toString() <=> b.toString() } }
     // Merge the sample-level qc_metrics.csv (read-level rows + per-protein rows),
     // which is what run_multi.sh merges too. `per_qc` only holds the per-protein
     // QC CSVs and would leave out reads_total / reads_filt_qc / reads_filt_qc_paired.
     def all_qc = b7.map { s -> s.qc_csv }.collect()
-    // Wait for the per-sample viz/annotate step before starting MultiQC:
-    // annotate_and_viz.py writes the DRM custom-content table
-    // (<sample>_drms_mqc.csv) that MultiQC renders as a report section.
-    def viz_joined = b8.map { s -> [s.name, s] }.join(viz_out)
-    def all_dirs = viz_joined.map { _k, s, _v -> s.out_dir }.unique().collect()
+        .map { xs -> xs.sort { a, b -> a.toString() <=> b.toString() } }
+    // Per-sample target coverage / read tiling figures + MultiQC coverage table.
+    // Runs after protein_analysis (per-CDS depth TSVs exist) using the CDS-mapped SAM.
+    def tiling_out = tiling_viz(b7.map { s -> s.out_dir }, b7.map { s -> s.map_sam })
+
+    // Wait for the per-sample viz/annotate and tiling steps before starting MultiQC:
+    // annotate_and_viz.py writes the DRM custom-content table and tiling_viz.py the
+    // coverage table that MultiQC renders as report sections.
+    def viz_joined = b8.map { s -> [s.name, s] }.join(viz_out).join(tiling_out)
+    def all_dirs = viz_joined.map { _k, s, _v, _t -> s.out_dir }.unique().collect()
     // File inputs for MultiQC so its task hash depends on the mutation and QC tables
     // (collected AFTER annotate/viz so the annotated mutations CSV is final).
-    def all_mut_files = viz_joined.map { _k, s, _v -> s.final_muts }.collect()
-    def all_qc_files = viz_joined.map { _k, s, _v -> s.qc_csv }.collect()
+    def all_mut_files = viz_joined.map { _k, s, _v, _t -> s.final_muts }.collect()
+        .map { xs -> xs.sort { a, b -> a.toString() <=> b.toString() } }
+    def all_qc_files = viz_joined.map { _k, s, _v, _t -> s.qc_csv }.collect()
+        .map { xs -> xs.sort { a, b -> a.toString() <=> b.toString() } }
+    // Coverage table text as a val: the coverage mqc file only exists for covered
+    // samples, and its content must invalidate runMultiQC when it changes.
+    def cov_tables = viz_joined.map { _k, s, _v, _t ->
+        def f = file("${s.out_dir}/qc/${s.name}_coverage_mqc.csv")
+        f.exists() ? f.text : ''
+    }.collect().map { xs -> xs.sort().join('\n') }
 
     if (all_muts) { merge_mutations(all_muts, out_path) }
     if (all_qc) { merge_qc(all_qc, out_path) }
@@ -380,6 +398,7 @@ Beginning of analysis:
             out_path,
             annotate_flag,
             all_mut_files,
-            all_qc_files)
+            all_qc_files,
+            cov_tables)
     }
 }

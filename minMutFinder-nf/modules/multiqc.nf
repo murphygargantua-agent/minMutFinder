@@ -32,6 +32,9 @@ process runMultiQC {
     // depend on their contents (otherwise -resume keeps a stale report).
     path mut_csvs, stageAs: 'muts_*.csv'
     path qc_csvs, stageAs: 'qcm_*.csv'
+    // Coverage-table text (per sample) so the task hash changes when the coverage
+    // table changes (the *_coverage_mqc.csv only exists for covered samples).
+    val coverage_sig
 
     output:
     path "stage/multiqc_report"
@@ -41,6 +44,7 @@ process runMultiQC {
     ln -sfn "${out_root}" stage
     export PYTHONPATH=;
     echo "annotate: ${annotate_flag}"
+    echo "coverage table chars: ${coverage_sig.length()}"
     mkdir -p ${out_root}/multiqc_report
 
     # Resolve every sample dir to an absolute path so the script keeps working

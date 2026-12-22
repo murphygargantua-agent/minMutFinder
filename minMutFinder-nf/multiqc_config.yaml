@@ -31,3 +31,10 @@ custom_data:
         plot_type: table
         pconfig:
             title: Drug-resistance mutations
+    minmutfinder_coverage:
+        id: minmutfinder_coverage
+        section_name: Target coverage (per CDS)
+        description: Per-CDS read depth and breadth from the CDS-mapped reads
+        plot_type: table
+        pconfig:
+            title: Target coverage
