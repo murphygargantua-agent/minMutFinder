@@ -98,8 +98,15 @@ process runMultiQC {
         fi
     done
 
+    # Target coverage visuals as MultiQC custom content: one depth-profile line
+    # graph per covered CDS (one line per sample) plus heatmaps of breadth at 10x
+    # and mean depth per CDS. The per-CDS depth TSVs live inside the sample dirs,
+    # whose absolute paths are in the abs_dirs shell variable.
+    mkdir -p coverage_mqc
+    python3 ${projectDir}/bin/coverage_mqc.py --out-dir coverage_mqc \$abs_dirs || echo "WARN: coverage_mqc.py failed - no coverage plots in the report"
+
     # Run MultiQC, scanning all per-sample output dirs and merging the results
     # into a single report under ${out_root}/multiqc_report.
-    multiqc \$abs_dirs --outdir ${out_root}/multiqc_report --force --config ${projectDir}/multiqc_config.yaml
+    multiqc \$abs_dirs coverage_mqc --outdir ${out_root}/multiqc_report --force --config ${projectDir}/multiqc_config.yaml
     """
 }
