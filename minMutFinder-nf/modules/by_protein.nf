@@ -19,22 +19,13 @@
 
 process prot_names {
     input:
-    val out_dir
-    file indelqual_prot_bam
-    file indelqual_prot_bam_indexed
-    file prot_variants_vcf
-    file indelqual_prot_sam
-    file samfile
-    file prot_variants_vcf_gz
-    file prot_variants_vcf_gz_indexed
-    file vcf_file
-    file prot_variants_AF05_vcf_gz
-    file prot_variants_AF05_vcf_gz_indexed
-    file prot_variants_AF05_fasta
-
+    tuple val(sample), val(out_dir), path(ref_seq), path(sam),
+          path(prot_variants_AF05_fasta), path(depth)
 
     output:
-    tuple val(out_dir.tokenize('/')[-1]), path("stage/assembly/*_prot_name", optional: true)
+    tuple val(sample), val(out_dir), path(ref_seq), path(sam),
+          path(prot_variants_AF05_fasta), path(depth),
+          path("stage/assembly/*_prot_name", optional: true)
 
     script:
     """
@@ -52,17 +43,14 @@ process protein_analysis {
     conda 'conda-forge::python conda-forge::pandas conda-forge::numpy conda-forge::plotly conda-forge::biopython'
 
     input:
-    val out_dir
-    path ref_seq
-    file protein
-    file depth
+    tuple val(sample), val(out_dir), path(ref_seq), path(sam),
+          path(prot_variants_AF05_fasta), path(depth), path(protein)
 
     output:
-    // All three outputs are keyed by sample name so the workflow can join them back
-    // onto the sample bundle by key instead of pairing by channel index.
-    tuple val(out_dir.tokenize('/')[-1]), path("stage/mutations/${out_dir.tokenize('/')[-1]}_mutations.csv", optional: true)
-    tuple val(out_dir.tokenize('/')[-1]), path("stage/qc/*_qc_metrics.csv")
-    tuple val(out_dir.tokenize('/')[-1]), path("stage/assembly/*_depth.tsv")
+    tuple val(sample), val(out_dir), path(ref_seq), path(sam),
+          path("stage/mutations/${sample}_mutations.csv"),
+          path("stage/qc/*_qc_metrics.csv"),
+          path("stage/assembly/*_depth.tsv")
 
     script:
     """

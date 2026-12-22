@@ -26,12 +26,12 @@ process ref_faidx {
     conda 'bioconda::samtools=1.25'
 
     input:
-    path ref_seq
-    val out_dir
+    tuple val(sample), val(out_dir), path(r1), path(r2), path(ref_seq)
 
     output:
-    tuple val(out_dir.tokenize('/')[-1]), path("stage/assembly/ref_seq.fasta")
-    tuple val(out_dir.tokenize('/')[-1]), path("stage/assembly/ref_seq.fasta.fai")
+    tuple val(sample), val(out_dir), path(r1), path(r2), path(ref_seq),
+          path("stage/assembly/ref_seq.fasta"),
+          path("stage/assembly/ref_seq.fasta.fai")
 
     script:
     """
@@ -52,20 +52,15 @@ process fastp_qc {
     conda 'bioconda::fastp=0.24.0'
 
     input:
-    file r1
-    file r2
-    val out_dir
+    tuple val(sample), val(out_dir), path(r1), path(r2), path(ref_seq),
+          path(ref_fasta), path(ref_fai)
 
     output:
-    // Emit all 4 QC files as ONE tuple per sample, keyed on out_dir.tokenize('/')[-1].
-    // Pairing by key (not by index) guarantees the QC files always stay with
-    // their own sample's reads, regardless of task completion order.
-    tuple val(out_dir.tokenize('/')[-1]), path([
-        "stage/fastq/${out_dir.tokenize('/')[-1]}_qc_R1.fastq.gz",
-        "stage/fastq/${out_dir.tokenize('/')[-1]}_qc_R2.fastq.gz",
-        "stage/fastq/${out_dir.tokenize('/')[-1]}_qc_R1_unpaired.fastq.gz",
-        "stage/fastq/${out_dir.tokenize('/')[-1]}_qc_R2_unpaired.fastq.gz"
-    ])
+    tuple val(sample), val(out_dir), path(r1), path(r2), path(ref_seq),
+          path("stage/fastq/${sample}_qc_R1.fastq.gz"),
+          path("stage/fastq/${sample}_qc_R2.fastq.gz"),
+          path("stage/fastq/${sample}_qc_R1_unpaired.fastq.gz"),
+          path("stage/fastq/${sample}_qc_R2_unpaired.fastq.gz")
 
     script:
     """
@@ -96,21 +91,12 @@ process map_to_reference {
     conda 'bioconda::bwa-mem2=2.3 bioconda::samtools=1.25'
 
     input:
-    path r1
-    path r2
-    path ref_seq
-    val out_dir
-    file ref_seq_fai
-    file fqr1
-    file fqr2
-    file fqUPr1
-    file fqUPr2
+    tuple val(sample), val(out_dir), path(ref_seq), path(fqr1), path(fqr2)
 
     output:
-    tuple val(out_dir.tokenize('/')[-1]), path([
-        "stage/assembly/${out_dir.tokenize('/')[-1]}_reads-mapped_to_prot.sam",
-        "stage/assembly/${out_dir.tokenize('/')[-1]}_reads-mapped_to_prot.bam"
-    ])
+    tuple val(sample), val(out_dir), path(ref_seq),
+          path("stage/assembly/${sample}_reads-mapped_to_prot.sam"),
+          path("stage/assembly/${sample}_reads-mapped_to_prot.bam")
 
     script:
     """
@@ -134,18 +120,15 @@ process variant_calling {
     conda 'bioconda::lofreq=2.1.5'
 
     input:
-    val out_dir
-    file sam
-    file bam
+    tuple val(sample), val(out_dir), path(ref_seq), path(sam), path(bam)
 
     output:
-    tuple val(out_dir.tokenize('/')[-1]), path([
-        "stage/variant_calling/${out_dir.tokenize('/')[-1]}_indelqual_prot.bam",
-        "stage/variant_calling/${out_dir.tokenize('/')[-1]}_indelqual_prot.bam.bai",
-        "stage/variant_calling/${out_dir.tokenize('/')[-1]}_prot_variants.vcf",
-        "stage/variant_calling/${out_dir.tokenize('/')[-1]}_indelqual_prot.sam",
-        "stage/variant_calling/samfile.sam"
-    ])
+    tuple val(sample), val(out_dir), path(ref_seq), path(sam), path(bam),
+          path("stage/variant_calling/${sample}_indelqual_prot.bam"),
+          path("stage/variant_calling/${sample}_indelqual_prot.bam.bai"),
+          path("stage/variant_calling/${sample}_prot_variants.vcf"),
+          path("stage/variant_calling/${sample}_indelqual_prot.sam"),
+          path("stage/variant_calling/samfile.sam")
 
     script:
     """
@@ -217,18 +200,12 @@ process consensus_building {
     conda 'bioconda::bcftools=1.25'
 
     input:
-    val out_dir
-    file prot_variants_vcf
+    tuple val(sample), val(out_dir), path(ref_seq), path(sam), path(bam),
+          path(v_bam), path(v_bam_bai), path(prot_variants_vcf), path(v_sam), path(v_samfile)
 
     output:
-    tuple val(out_dir.tokenize('/')[-1]), path([
-        "stage/variant_calling/${out_dir.tokenize('/')[-1]}_prot_variants.vcf.gz",
-        "stage/variant_calling/${out_dir.tokenize('/')[-1]}_prot_variants.vcf.gz.csi",
-        "stage/variant_calling/${out_dir.tokenize('/')[-1]}_prot_variants_AF-0.05.vcf",
-        "stage/variant_calling/${out_dir.tokenize('/')[-1]}_prot_variants_AF-0.05.vcf.gz",
-        "stage/variant_calling/${out_dir.tokenize('/')[-1]}_prot_variants_AF-0.05.vcf.gz.csi",
-        "stage/assembly/${out_dir.tokenize('/')[-1]}_prot_variants_AF-0.05.fasta"
-    ])
+    tuple val(sample), val(out_dir), path(ref_seq), path(sam), path(bam),
+          path("stage/assembly/${sample}_prot_variants_AF-0.05.fasta")
 
     script:
     """
@@ -314,13 +291,12 @@ process consensus_depth {
     conda 'bioconda::samtools=1.25'
 
     input:
-    val out_dir
-    file sam
-    file bam
-
+    tuple val(sample), val(out_dir), path(ref_seq), path(sam), path(bam),
+          path(v_af05_fasta)
 
     output:
-    tuple val(out_dir.tokenize('/')[-1]), path("stage/assembly/${out_dir.tokenize('/')[-1]}_depth_consensus.tsv")
+    tuple val(sample), val(out_dir), path(ref_seq), path(sam), path(v_af05_fasta),
+          path("stage/assembly/${sample}_depth_consensus.tsv")
 
 
     script:
@@ -341,19 +317,11 @@ process qc_metrics {
     conda 'conda-forge::python conda-forge::matplotlib=3.8 bioconda::pysam conda-forge::pandas conda-forge::seaborn conda-forge::biopython'
 
     input:
-    file r1
-    file r2
-    val out_dir
-    file ref_seq
-    file ref_seq_fai
-    file fqr1
-    file fqr2
-    file fqUPr1
-    file fqUPr2
+    tuple val(sample), val(out_dir), path(r1), path(r2), path(ref_seq),
+          path(fqr1), path(fqr2), path(fqUPr1), path(fqUPr2)
 
     output:
-    tuple val(out_dir.tokenize('/')[-1]), path("stage/qc/qc_metrics.csv")
-    tuple val(out_dir.tokenize('/')[-1]), path("stage/plots/qc_metrics.svg")
+    tuple val(sample), val(out_dir), path(ref_seq), path(fqr1), path(fqr2)
 
 
     script:

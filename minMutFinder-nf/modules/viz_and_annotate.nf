@@ -19,24 +19,12 @@
 
 process wait_for_out_muts {
     input:
-    val out_dir
-    file indelqual_prot_bam
-    file indelqual_prot_bam_indexed
-    file prot_variants_vcf
-    file indelqual_prot_sam
-    file samfile
-    file prot_variants_vcf_gz
-    file prot_variants_vcf_gz_indexed
-    file vcf_file
-    file prot_variants_AF05_vcf_gz
-    file prot_variants_AF05_vcf_gz_indexed
-    file prot_variants_AF05_fasta
-    file mutations
-    file qc_metrics
-    file depth
+    tuple val(sample), val(out_dir), path(ref_seq), path(sam),
+          path(mutations), path(qc_metrics), path(depth)
 
     output:
-    tuple val(out_dir.tokenize('/')[-1]), path("stage/mutations/${out_dir.tokenize('/')[-1]}_mutations.csv", optional: true)
+    tuple val(sample), val(out_dir), path(ref_seq), path(sam),
+          path("stage/mutations/${sample}_mutations.csv")
 
     script:
     """
@@ -63,13 +51,10 @@ process visualize_no_annotate {
     conda 'conda-forge::python conda-forge::pandas conda-forge::numpy conda-forge::plotly conda-forge::biopython'
 
     input:
-    val out_dir
-    path ref_seq
-    file muts
-    val syn_muts
+    tuple val(sample), val(out_dir), path(ref_seq), path(sam), path(muts)
 
     output:
-    tuple val(out_dir.tokenize('/')[-1]), stdout
+    tuple val(sample), val(out_dir), path(ref_seq), path(sam), path(muts)
 
     script:
     """
@@ -81,18 +66,15 @@ process visualize_no_annotate {
 process annotateAndViz {
     conda 'conda-forge::python conda-forge::pandas conda-forge::numpy conda-forge::plotly conda-forge::biopython'
 
+    // `path` (not `file`) for annotate: the annotate value is a String path, and a
+    // `file` input would stage the string itself as a text file instead of the TSV
+    // (Nextflow's `file` qualifier writes String values to a file; `path` resolves them).
     input:
-    val out_dir
-    path ref_seq
-    // `path` (not `file`): the annotate value is a String path, and a `file` input
-    // would stage the string itself as a text file instead of the TSV (Nextflow's
-    // `file` qualifier writes String values to a file; `path` resolves them).
-    path annotate
-    file muts
-    val syn_muts
+    tuple val(sample), val(out_dir), path(ref_seq), path(sam), path(muts),
+          path(annotate)
 
     output:
-    tuple val(out_dir.tokenize('/')[-1]), stdout
+    tuple val(sample), val(out_dir), path(ref_seq), path(sam), path(muts)
 
     script:
     """
@@ -105,11 +87,10 @@ process tiling_viz {
     conda 'conda-forge::python conda-forge::pandas conda-forge::numpy conda-forge::plotly conda-forge::biopython'
 
     input:
-    val out_dir
-    file sam
+    tuple val(sample), val(out_dir), path(ref_seq), path(sam), path(muts)
 
     output:
-    tuple val(out_dir.tokenize('/')[-1]), stdout
+    tuple val(sample), val(out_dir), path(ref_seq), path(sam), path(muts)
 
     script:
     """

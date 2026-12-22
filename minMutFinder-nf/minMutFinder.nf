@@ -226,179 +226,79 @@ Beginning of analysis:
         [name, r1, r2, ref_seq, out_dir]
     }.set { ch }
 
-    // Per-sample sample bundle: one map per sample holding every value the processes
-    // need. Channels are joined back onto this bundle by sample name, so no two
-    // channels are ever paired by channel index. Nextflow emits process outputs in
-    // completion order; index pairing both cross-wires samples and makes each task's
-    // hash (and therefore `-resume`) depend on scheduling order.
-    def samples = ch.map { e -> [name: e[0], r1: e[1], r2: e[2], ref_seq: e[3], out_dir: e[4]] }
+    // ---------------------------------------------------------------------------
+    // Per-sample tuple record: [sample, out_dir, r1, r2, ref_seq].
+    //
+    // Each process takes ONE tuple channel and returns the same tuple extended
+    // with its own outputs, so the sample's files always travel with the sample:
+    // no channel joins by key, no cross-channel index pairing, and no separate
+    // per-field channels that must be kept in the same element order.
+    // ---------------------------------------------------------------------------
+    def ref_path = file(ref_seq)
+    def t0 = ch.map { name, r1, r2, _ref, dir -> [name, dir, r1, r2, ref_path] }
 
-    // Create the per-sample output directories.
-    create_dirs(samples.map { s -> s.out_dir })
+    create_dirs(ch.map { _name, _r1, _r2, _ref, dir -> dir })
     check_ref(ref_seq)
 
-    // Reference indexing and fastp QC emit [sample, ...] keyed tuples.
-    def (ref_fasta_out, ref_fai_out) = ref_faidx(samples.map { s -> s.ref_seq }, samples.map { s -> s.out_dir })
-    def fastp_out = fastp_qc(
-        samples.map { s -> s.r1 }, samples.map { s -> s.r2 }, samples.map { s -> s.out_dir })
+    def t1 = ref_faidx(t0)
+    def t2 = fastp_qc(t1)
+    def t3 = qc_metrics(t2)
+    def t4 = map_to_reference(t3)
+    def t5 = variant_calling(t4)
+    def t6 = consensus_building(t5)
+    def t7 = consensus_depth(t6)
+    def t8 = prot_names(t7)
+    def t9 = protein_analysis(t8)
+    def t10 = wait_for_out_muts(t9)
 
-    // Join the keyed outputs onto the sample bundle. Every channel downstream is a
-    // map of THIS bundle, so all of them share one element order.
-    def b1 = samples.map { s -> [s.name, s] }
-        .join(ref_fasta_out)
-        .join(ref_fai_out)
-        .join(fastp_out)
-        .map { _k, s, fasta, fai, fq -> s + [fasta: fasta, fai: fai,
-                                             fqr1: fq[0], fqr2: fq[1], fqUPr1: fq[2], fqUPr2: fq[3]] }
-
-    def (qc_csv_out, _qc_plot_out) = qc_metrics(
-        b1.map { s -> s.r1 }, b1.map { s -> s.r2 }, b1.map { s -> s.out_dir },
-        b1.map { s -> s.ref_seq }, b1.map { s -> s.fai },
-        b1.map { s -> s.fqr1 }, b1.map { s -> s.fqr2 },
-        b1.map { s -> s.fqUPr1 }, b1.map { s -> s.fqUPr2 })
-
-    // Fold the qc_metrics output into the bundle before anything downstream runs.
-    // `protein_analysis` rewrites qc/qc_metrics.csv (keeping the read-level rows), so
-    // it must only start after read_metrics.py has written them.
-    def b1q = b1.map { s -> [s.name, s] }
-        .join(qc_csv_out)
-        .map { _k, s, q -> s + [qc_csv: q] }
-
-    def map_out = map_to_reference(
-        b1q.map { s -> s.r1 }, b1q.map { s -> s.r2 }, b1q.map { s -> s.ref_seq },
-        b1q.map { s -> s.out_dir }, b1q.map { s -> s.fai },
-        b1q.map { s -> s.fqr1 }, b1q.map { s -> s.fqr2 },
-        b1q.map { s -> s.fqUPr1 }, b1q.map { s -> s.fqUPr2 })
-
-    def b2 = b1q.map { s -> [s.name, s] }
-        .join(map_out)
-        .map { _k, s, m -> s + [map_sam: m[0], map_bam: m[1]] }
-
-    def variant_calling_out = variant_calling(
-        b2.map { s -> s.out_dir }, b2.map { s -> s.map_sam }, b2.map { s -> s.map_bam })
-
-    def b3 = b2.map { s -> [s.name, s] }
-        .join(variant_calling_out)
-        .map { _k, s, v -> s + [v_bam: v[0], v_bam_bai: v[1], v_vcf: v[2],
-                               v_sam: v[3], v_samfile: v[4]] }
-
-    def consensus_building_out = consensus_building(
-        b3.map { s -> s.out_dir }, b3.map { s -> s.v_vcf })
-
-    def b4 = b3.map { s -> [s.name, s] }
-        .join(consensus_building_out)
-        .map { _k, s, c -> s + [v_vcf_gz: c[0], v_vcf_gz_csi: c[1], v_af05_vcf: c[2],
-                               v_af05_vcf_gz: c[3], v_af05_vcf_gz_csi: c[4], v_af05_fasta: c[5]] }
-
-    def depth_out = consensus_depth(
-        b4.map { s -> s.out_dir }, b4.map { s -> s.map_sam }, b4.map { s -> s.map_bam })
-
-    def b5 = b4.map { s -> [s.name, s] }
-        .join(depth_out)
-        .map { _k, s, d -> s + [depth: d] }
-
-    def prot_out = prot_names(
-        b5.map { s -> s.out_dir }, b5.map { s -> s.v_bam }, b5.map { s -> s.v_bam_bai },
-        b5.map { s -> s.v_vcf }, b5.map { s -> s.v_sam }, b5.map { s -> s.v_samfile },
-        b5.map { s -> s.v_vcf_gz }, b5.map { s -> s.v_vcf_gz_csi }, b5.map { s -> s.v_af05_vcf },
-        b5.map { s -> s.v_af05_vcf_gz }, b5.map { s -> s.v_af05_vcf_gz_csi },
-        b5.map { s -> s.v_af05_fasta })
-
-    def b6 = b5.map { s -> [s.name, s] }
-        .join(prot_out)
-        .map { _k, s, p -> s + [proteins: p] }
-
-    // protein_analysis emits three keyed outputs: merged mutations CSV, per-protein
-    // QC CSV files, per-protein depth tables.
-    def (mut_csv, per_qc, per_depth) = protein_analysis(
-        b6.map { s -> s.out_dir }, b6.map { s -> s.ref_seq },
-        b6.map { s -> s.proteins }, b6.map { s -> s.depth })
-
-    def b7 = b6.map { s -> [s.name, s] }
-        .join(mut_csv).map { _k, s, m -> s + [mut_csv: m] }
-        .map { s -> [s.name, s] }
-        .join(per_qc).map { _k, s, q -> s + [per_qc: q] }
-        .map { s -> [s.name, s] }
-        .join(per_depth).map { _k, s, d -> s + [per_depth: d] }
-
-    def final_muts_out = wait_for_out_muts(
-        b7.map { s -> s.out_dir },
-        b7.map { s -> s.v_bam }, b7.map { s -> s.v_bam_bai }, b7.map { s -> s.v_vcf },
-        b7.map { s -> s.v_sam }, b7.map { s -> s.v_samfile }, b7.map { s -> s.v_vcf_gz },
-        b7.map { s -> s.v_vcf_gz_csi }, b7.map { s -> s.v_af05_vcf },
-        b7.map { s -> s.v_af05_vcf_gz }, b7.map { s -> s.v_af05_vcf_gz_csi },
-        b7.map { s -> s.v_af05_fasta },
-        b7.map { s -> s.mut_csv }, b7.map { s -> s.per_qc }, b7.map { s -> s.per_depth })
-
-    def b8 = b7.map { s -> [s.name, s] }
-        .join(final_muts_out)
-        .map { _k, s, m -> s + [final_muts: m] }
-
-    def viz_out
+    // Visualization / annotation. The annotate path is appended to the tuple only
+    // for the annotate branch.
+    def t11
     if ( annotate ) {
-        viz_out = annotateAndViz(
-            b8.map { s -> s.out_dir }, b8.map { s -> s.ref_seq },
-            b8.map { _s -> annotate }, b8.map { s -> s.final_muts }, params.syn_muts)
+        t11 = annotateAndViz(t10.map { t -> t + [annotate] })
     } else {
-        viz_out = visualize_no_annotate(
-            b8.map { s -> s.out_dir }, b8.map { s -> s.ref_seq },
-            b8.map { s -> s.final_muts }, params.syn_muts)
+        t11 = visualize_no_annotate(t10)
     }
 
-    // ---------------------------------------------------------------------------
-    // Merge per-sample results into master tables under out_path.
-    // The `.collect()` call reduces each channel to a single list so the merge
-    // process is executed once with every sample.
-    // ---------------------------------------------------------------------------
-    // Channel element order is not stable across runs (joins emit in completion
-    // order), so sort collected path lists by name: otherwise merge_mutations /
-    // merge_qc / runMultiQC get a different input order each run, change task hash
-    // and re-run on every -resume.
-    def all_muts = b8.map { s -> s.final_muts }.collect()
-        .map { xs -> xs.sort { a, b -> a.toString() <=> b.toString() } }
-    // Merge the sample-level qc_metrics.csv (read-level rows + per-protein rows),
-    // which is what run_multi.sh merges too. `per_qc` only holds the per-protein
-    // QC CSVs and would leave out reads_total / reads_filt_qc / reads_filt_qc_paired.
-    def all_qc = b7.map { s -> s.qc_csv }.collect()
-        .map { xs -> xs.sort { a, b -> a.toString() <=> b.toString() } }
-    // Per-sample target coverage / read tiling figures + MultiQC coverage table.
-    // Runs after protein_analysis (per-CDS depth TSVs exist) using the CDS-mapped SAM.
-    def tiling_out = tiling_viz(b7.map { s -> s.out_dir }, b7.map { s -> s.map_sam })
+    // Target coverage figures + MultiQC coverage table (needs the CDS-mapped SAM
+    // and the per-CDS depth tables; both are already in the tuple at this point).
+    def t12 = tiling_viz(t11)
 
-    // Wait for the per-sample viz/annotate and tiling steps before starting MultiQC:
-    // annotate_and_viz.py writes the DRM custom-content table and tiling_viz.py the
-    // coverage table that MultiQC renders as report sections.
-    def viz_joined = b8.map { s -> [s.name, s] }.join(viz_out).join(tiling_out)
-    def all_dirs = viz_joined.map { _k, s, _v, _t -> s.out_dir }.unique().collect()
-    // File inputs for MultiQC so its task hash depends on the mutation and QC tables
-    // (collected AFTER annotate/viz so the annotated mutations CSV is final).
-    def all_mut_files = viz_joined.map { _k, s, _v, _t -> s.final_muts }.collect()
-        .map { xs -> xs.sort { a, b -> a.toString() <=> b.toString() } }
-    def all_qc_files = viz_joined.map { _k, s, _v, _t -> s.qc_csv }.collect()
-        .map { xs -> xs.sort { a, b -> a.toString() <=> b.toString() } }
+    // ---------------------------------------------------------------------------
+    // Cross-sample aggregation.
+    //
+    // Channel emission order is task-completion order, so the collected list is
+    // ordered by sample name (the first tuple field) once here — otherwise the
+    // merge / MultiQC tasks would see a different input order (and therefore a
+    // different task hash) on every run and never hit the cache on -resume.
+    // Each tuple field is: 0 sample, 1 out_dir, 2 ref_seq, 3 map_sam, 4 final
+    // mutations CSV.
+    // ---------------------------------------------------------------------------
+    def final_tuples = t12.toSortedList { a, b -> a[0] <=> b[0] }
+
+    def all_muts = final_tuples.map { ts -> ts.collect { t -> t[4] } }
+    // Merge the sample-level qc_metrics.csv (read-level rows + per-protein rows),
+    // which is what run_multi.sh merges too. It is referenced by path (not carried
+    // through the tuple) because protein_analysis appends to it after qc_metrics
+    // wrote it — carrying it through the chain would change its hash on every run.
+    def all_qc = final_tuples.map { ts -> ts.collect { t -> file("${t[1]}/qc/qc_metrics.csv") } }
+    def all_dirs = final_tuples.map { ts -> ts.collect { t -> t[1] }.join(' ') }
     // Coverage table text as a val: the coverage mqc file only exists for covered
     // samples, and its content must invalidate runMultiQC when it changes.
-    def cov_tables = viz_joined.map { _k, s, _v, _t ->
-        def f = file("${s.out_dir}/qc/${s.name}_coverage_mqc.csv")
-        f.exists() ? f.text : ''
-    }.collect().map { xs -> xs.sort().join('\n') }
+    def cov_tables = final_tuples.map { ts ->
+        ts.collect { t ->
+            def f = file("${t[1]}/qc/${t[0]}_coverage_mqc.csv")
+            f.exists() ? f.text : ''
+        }.join('\n')
+    }
 
     if (all_muts) { merge_mutations(all_muts, out_path) }
     if (all_qc) { merge_qc(all_qc, out_path) }
-    // `all_dirs` is a collected list of per-sample directories; join it into a sorted
-    // space-separated String so the process input is a plain `val` (directory path
-    // inputs are hashed by their full recursive contents, which changes every run and
-    // defeats -resume) and the value is order-independent.
-    // The annotate flag is passed too so the report is re-run when --annotate changes
-    // (annotate_and_viz.py writes the DRM table that MultiQC renders).
+
+    // The annotate flag is passed too so the report is re-run when --annotate
+    // changes (annotate_and_viz.py writes the DRM table that MultiQC renders).
     def annotate_flag = annotate ? annotate : 'no'
     if (all_dirs) {
-        runMultiQC(
-            all_dirs.map { dirs -> dirs.sort().join(' ') },
-            out_path,
-            annotate_flag,
-            all_mut_files,
-            all_qc_files,
-            cov_tables)
+        runMultiQC(all_dirs, out_path, annotate_flag, all_muts, all_qc, cov_tables)
     }
 }
