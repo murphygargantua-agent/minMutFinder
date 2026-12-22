@@ -23,6 +23,24 @@ import sys
 from visualizer import visualizer
 from seq_reader import seq_reader
 
+_MUT_COLS = ["SampleID", "Gene", "Mutation_type", "Aa_change",
+             "Type_of_aa_change", "Nt_mutation", "Mutation_frequency"]
+
+
+def _normalise_muts(df):
+    """Keep only the 7 base columns, in canonical order.
+
+    annotate_and_viz.py rewrites the per-sample mutations CSV with extra annotation
+    columns (Type, Annotated, Annotated_mutation). A re-run (retry / -resume) reads
+    that file back, and `visualizer()` assigns exactly 7 column names, so the extra
+    columns must be dropped first (otherwise pandas raises
+    "Length mismatch: Expected axis has 10 elements, new values have 7 elements").
+    """
+    if all(c in df.columns for c in _MUT_COLS):
+        return df[_MUT_COLS].copy()
+    return df
+
+
 for i in range(len(sys.argv)):
     if sys.argv[i] == '--out-dir':
         out_dir = sys.argv[i + 1]
@@ -65,7 +83,7 @@ else:
 annotate_df = pd.DataFrame()
 _muts_csv = MUTATIONS + '/' + SAMPLE + '_mutations.csv'
 if os.path.isfile(_muts_csv):
-    df_muts_ALL = pd.read_csv(_muts_csv, sep=',')
+    df_muts_ALL = _normalise_muts(pd.read_csv(_muts_csv, sep=','))
 else:
     print('WARNING: mutations CSV not found at '+_muts_csv+
           '; using empty DataFrame as fallback')

@@ -41,22 +41,20 @@ process wait_for_out_muts {
     script:
     """
     ln -sfn "${out_dir}" stage
+    MUTS="${out_dir}/mutations/${out_dir.tokenize('/')[-1]}_mutations.csv"
 #    if [[ \$(wc -l ${out_dir}/assembly/prot_names.txt | cut -d\$' ' -f1) == \$(wc -l ${out_dir}/mutations/stopper | cut -d\$' ' -f1) ]]; then
-    if [[ \$(awk 'END {print NR}' ${out_dir}/assembly/prot_names.txt) == \$(awk 'END {print NR}' ${out_dir}/mutations/stopper) ]]; then
+    if [ -f ${out_dir}/mutations/stopper ] && [[ \$(awk 'END {print NR}' ${out_dir}/assembly/prot_names.txt) == \$(awk 'END {print NR}' ${out_dir}/mutations/stopper) ]]; then
         # All proteins completed: the merged table (written by `protein_analysis`) is
         # already in place, so just drop the marker file.
         rm -f ${out_dir}/mutations/stopper
-    else
-        # `stopper` is incomplete (a protein failed / is still running): `viz_no_annotate`
-        # always reads this file, so write an empty table instead of leaving it missing.
-        echo "SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,Nt_mutation,Mutation_frequency" > ${out_dir}/mutations/${out_dir.tokenize('/')[-1]}_mutations.csv
     fi
 
-    # FINAL SAFETY NET: regardless of the stopper logic above, always ensure the
-    # merged CSV exists so downstream viz/annotate processes don't crash with
-    # FileNotFoundError on a missing mutations CSV.
-    if [ ! -f ${out_dir}/mutations/${out_dir.tokenize('/')[-1]}_mutations.csv ]; then
-        echo "SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,Nt_mutation,Mutation_frequency" > ${out_dir}/mutations/${out_dir.tokenize('/')[-1]}_mutations.csv
+    # FINAL SAFETY NET: create the table only if it is missing or empty (header only).
+    # Never clobber a populated table: the pass above deletes `stopper`, so a re-run
+    # of this process (e.g. after annotate_and_viz.py rewrote the CSV) would otherwise
+    # see no stopper and wipe the results with an empty header-only table.
+    if [ ! -s "\$MUTS" ] || [ \$(wc -l < "\$MUTS") -le 1 ]; then
+        echo "SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,Nt_mutation,Mutation_frequency" > "\$MUTS"
     fi
     """
 }
@@ -71,7 +69,7 @@ process visualize_no_annotate {
     val syn_muts
 
     output:
-    stdout
+    tuple val(out_dir.tokenize('/')[-1]), stdout
 
     script:
     """
@@ -86,12 +84,15 @@ process annotateAndViz {
     input:
     val out_dir
     path ref_seq
-    file annotate
+    // `path` (not `file`): the annotate value is a String path, and a `file` input
+    // would stage the string itself as a text file instead of the TSV (Nextflow's
+    // `file` qualifier writes String values to a file; `path` resolves them).
+    path annotate
     file muts
     val syn_muts
 
     output:
-    stdout
+    tuple val(out_dir.tokenize('/')[-1]), stdout
 
     script:
     """

@@ -28,9 +28,15 @@ process merge_mutations {
     script:
     """
     ln -sfn "${out_root}" stage
-    echo "SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,Nt_mutation,Mutation_frequency" > ${out_root}/all_mutations.csv
+    # Take the header from the first per-sample table: with --annotate the mutation
+    # CSVs carry extra annotation columns (Type, Annotated_mutation, Annotated), so a
+    # hardcoded 7-column header would not match the merged rows.
+    : > ${out_root}/all_mutations.csv
     for f in ${muts_csv}; do
         if [[ -f "\$f" ]]; then
+            if [ ! -s ${out_root}/all_mutations.csv ]; then
+                head -n 1 "\$f" >> ${out_root}/all_mutations.csv
+            fi
             tail -n +2 "\$f" >> ${out_root}/all_mutations.csv
         fi
     done

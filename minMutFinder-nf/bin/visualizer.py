@@ -17,6 +17,7 @@
 #
 # Copyright (C) 2024 Respiratory Viruses Unit, Microbiology Department, Vall d’Hebron Hospital Universitari, Vall d’Hebron Institut de Recerca (VHIR), Vall d’Hebron Barcelona Hospital Campus, Passeig Vall d’Hebron 119-129, 08035 Barcelona, Spain
 
+import os
 import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
@@ -201,7 +202,18 @@ def visualizer(tsv_check, csv, csv_muts, outd_p, outd_csv, genes, annotate, SAMP
         figR.write_html(outd_p + '/Mutations_summary.html')
 
         muts_df_end = muts.drop(['ColorCode', 'TextData', 'CustomData', 'Order'], axis=1)
-        muts_df_end.to_csv(outd_csv + '/' + SAMPLE + '_mutations.csv', sep=',', index=False)
+        # Only replace the per-sample mutations CSV when its content actually changes.
+        # annotate_and_viz.py reads this same file as a process input, and Nextflow
+        # hashes file inputs including the modification time — rewriting it with
+        # identical bytes still invalidates the cached task and makes `-resume` re-run
+        # annotateAndViz / wait_for_out_muts / merge_mutations / runMultiQC forever.
+        _muts_path = outd_csv + '/' + SAMPLE + '_mutations.csv'
+        _muts_new = _muts_path + '.new'
+        muts_df_end.to_csv(_muts_new, sep=',', index=False)
+        if os.path.exists(_muts_path) and open(_muts_path, 'rb').read() == open(_muts_new, 'rb').read():
+            os.remove(_muts_new)
+        else:
+            os.replace(_muts_new, _muts_path)
     else:
         fig = make_subplots(
             rows=rows, cols=1,

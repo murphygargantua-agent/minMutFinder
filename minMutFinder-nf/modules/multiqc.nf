@@ -23,6 +23,15 @@ process runMultiQC {
     input:
     val sample_dirs
     val out_root
+    // Annotation TSV path (or 'no' when --annotate was not given). Not used by the
+    // script, but part of the task hash so that adding/changing --annotate re-runs
+    // the report (the DRM table and annotated columns come from the annotation).
+    val annotate_flag
+    // Data-dependent inputs: the script reads the per-sample mutation and QC tables
+    // by directory path, so these staged copies exist only to make the task hash
+    // depend on their contents (otherwise -resume keeps a stale report).
+    path mut_csvs, stageAs: 'muts_*.csv'
+    path qc_csvs, stageAs: 'qcm_*.csv'
 
     output:
     path "stage/multiqc_report"
@@ -31,6 +40,7 @@ process runMultiQC {
     """
     ln -sfn "${out_root}" stage
     export PYTHONPATH=;
+    echo "annotate: ${annotate_flag}"
     mkdir -p ${out_root}/multiqc_report
 
     # Resolve every sample dir to an absolute path so the script keeps working

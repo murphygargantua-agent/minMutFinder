@@ -334,12 +334,13 @@ Beginning of analysis:
         .join(final_muts_out)
         .map { _k, s, m -> s + [final_muts: m] }
 
+    def viz_out
     if ( annotate ) {
-        annotateAndViz(
+        viz_out = annotateAndViz(
             b8.map { s -> s.out_dir }, b8.map { s -> s.ref_seq },
             b8.map { _s -> annotate }, b8.map { s -> s.final_muts }, params.syn_muts)
     } else {
-        visualize_no_annotate(
+        viz_out = visualize_no_annotate(
             b8.map { s -> s.out_dir }, b8.map { s -> s.ref_seq },
             b8.map { s -> s.final_muts }, params.syn_muts)
     }
@@ -354,7 +355,15 @@ Beginning of analysis:
     // which is what run_multi.sh merges too. `per_qc` only holds the per-protein
     // QC CSVs and would leave out reads_total / reads_filt_qc / reads_filt_qc_paired.
     def all_qc = b7.map { s -> s.qc_csv }.collect()
-    def all_dirs = b7.map { s -> s.out_dir }.unique().collect()
+    // Wait for the per-sample viz/annotate step before starting MultiQC:
+    // annotate_and_viz.py writes the DRM custom-content table
+    // (<sample>_drms_mqc.csv) that MultiQC renders as a report section.
+    def viz_joined = b8.map { s -> [s.name, s] }.join(viz_out)
+    def all_dirs = viz_joined.map { _k, s, _v -> s.out_dir }.unique().collect()
+    // File inputs for MultiQC so its task hash depends on the mutation and QC tables
+    // (collected AFTER annotate/viz so the annotated mutations CSV is final).
+    def all_mut_files = viz_joined.map { _k, s, _v -> s.final_muts }.collect()
+    def all_qc_files = viz_joined.map { _k, s, _v -> s.qc_csv }.collect()
 
     if (all_muts) { merge_mutations(all_muts, out_path) }
     if (all_qc) { merge_qc(all_qc, out_path) }
@@ -362,5 +371,15 @@ Beginning of analysis:
     // space-separated String so the process input is a plain `val` (directory path
     // inputs are hashed by their full recursive contents, which changes every run and
     // defeats -resume) and the value is order-independent.
-    if (all_dirs) { runMultiQC(all_dirs.map { dirs -> dirs.sort().join(' ') }, out_path) }
+    // The annotate flag is passed too so the report is re-run when --annotate changes
+    // (annotate_and_viz.py writes the DRM table that MultiQC renders).
+    def annotate_flag = annotate ? annotate : 'no'
+    if (all_dirs) {
+        runMultiQC(
+            all_dirs.map { dirs -> dirs.sort().join(' ') },
+            out_path,
+            annotate_flag,
+            all_mut_files,
+            all_qc_files)
+    }
 }
