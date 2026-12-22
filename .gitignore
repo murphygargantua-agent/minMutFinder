@@ -7,6 +7,8 @@ synth_data/
 test_out_fixed/
 work_e2e/
 work/
+multi_run_output*/
+multi_run_work*/
 
 # Nextflow runtime
 .nextflow.log*

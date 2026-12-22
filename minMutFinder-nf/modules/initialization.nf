@@ -20,21 +20,22 @@
 process create_dirs {
 
     input:
-    path out_dir
+    val out_dir
 
     output:
-    path "${out_dir}"
-    path "${out_dir}/fastq"
-    path "${out_dir}/assembly"
-    path "${out_dir}/assembly/references"
-    path "${out_dir}/variant_calling"
-    path "${out_dir}/mutations"
-    path "${out_dir}/plots"
-    path "${out_dir}/qc"
+    path "stage"
+    path "stage/fastq"
+    path "stage/assembly"
+    path "stage/assembly/references"
+    path "stage/variant_calling"
+    path "stage/mutations"
+    path "stage/plots"
+    path "stage/qc"
 
     script:
     """
     #!/bin/bash
+    ln -sfn "${out_dir}" stage
     echo Creating directories..
     DIR_SAMPLE="${out_dir}"
     if [[ -d "\${DIR_SAMPLE}" ]]; then echo -e ""\${DIR_SAMPLE}" output folder already exists"; else mkdir -p "\${DIR_SAMPLE}"; fi

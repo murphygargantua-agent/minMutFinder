@@ -20,13 +20,14 @@
 process merge_mutations {
     input:
     path muts_csv
-    path out_root
+    val out_root
 
     output:
-    path "${out_root}/all_mutations.csv"
+    path "stage/all_mutations.csv"
 
     script:
     """
+    ln -sfn "${out_root}" stage
     echo "SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,Nt_mutation,Mutation_frequency" > ${out_root}/all_mutations.csv
     for f in ${muts_csv}; do
         if [[ -f "\$f" ]]; then
@@ -39,13 +40,14 @@ process merge_mutations {
 process merge_qc {
     input:
     path qc_csv
-    path out_root
+    val out_root
 
     output:
-    path "${out_root}/all_qc_metrics.csv"
+    path "stage/all_qc_metrics.csv"
 
     script:
     """
+    ln -sfn "${out_root}" stage
     echo "sample,test,score" > ${out_root}/all_qc_metrics.csv
     for f in ${qc_csv}; do
         if [[ -f "\$f" ]]; then

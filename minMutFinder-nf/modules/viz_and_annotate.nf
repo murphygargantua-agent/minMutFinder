@@ -19,7 +19,7 @@
 
 process wait_for_out_muts {
     input:
-    path out_dir
+    val out_dir
     file indelqual_prot_bam
     file indelqual_prot_bam_indexed
     file prot_variants_vcf
@@ -36,10 +36,11 @@ process wait_for_out_muts {
     file depth
 
     output:
-    path("${out_dir}/mutations/${out_dir.baseName}_mutations.csv"), optional: true
+    tuple val(out_dir.tokenize('/')[-1]), path("stage/mutations/${out_dir.tokenize('/')[-1]}_mutations.csv", optional: true)
 
     script:
     """
+    ln -sfn "${out_dir}" stage
 #    if [[ \$(wc -l ${out_dir}/assembly/prot_names.txt | cut -d\$' ' -f1) == \$(wc -l ${out_dir}/mutations/stopper | cut -d\$' ' -f1) ]]; then
     if [[ \$(awk 'END {print NR}' ${out_dir}/assembly/prot_names.txt) == \$(awk 'END {print NR}' ${out_dir}/mutations/stopper) ]]; then
         # All proteins completed: the merged table (written by `protein_analysis`) is
@@ -48,14 +49,14 @@ process wait_for_out_muts {
     else
         # `stopper` is incomplete (a protein failed / is still running): `viz_no_annotate`
         # always reads this file, so write an empty table instead of leaving it missing.
-        echo "SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,Nt_mutation,Mutation_frequency" > ${out_dir}/mutations/${out_dir.baseName}_mutations.csv
+        echo "SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,Nt_mutation,Mutation_frequency" > ${out_dir}/mutations/${out_dir.tokenize('/')[-1]}_mutations.csv
     fi
 
     # FINAL SAFETY NET: regardless of the stopper logic above, always ensure the
     # merged CSV exists so downstream viz/annotate processes don't crash with
     # FileNotFoundError on a missing mutations CSV.
-    if [ ! -f ${out_dir}/mutations/${out_dir.baseName}_mutations.csv ]; then
-        echo "SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,Nt_mutation,Mutation_frequency" > ${out_dir}/mutations/${out_dir.baseName}_mutations.csv
+    if [ ! -f ${out_dir}/mutations/${out_dir.tokenize('/')[-1]}_mutations.csv ]; then
+        echo "SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,Nt_mutation,Mutation_frequency" > ${out_dir}/mutations/${out_dir.tokenize('/')[-1]}_mutations.csv
     fi
     """
 }
@@ -64,7 +65,7 @@ process visualize_no_annotate {
     conda 'conda-forge::python conda-forge::pandas conda-forge::numpy conda-forge::plotly conda-forge::biopython'
 
     input:
-    path out_dir
+    val out_dir
     path ref_seq
     file muts
     val syn_muts
@@ -83,7 +84,7 @@ process annotateAndViz {
     conda 'conda-forge::python conda-forge::pandas conda-forge::numpy conda-forge::plotly conda-forge::biopython'
 
     input:
-    path out_dir
+    val out_dir
     path ref_seq
     file annotate
     file muts

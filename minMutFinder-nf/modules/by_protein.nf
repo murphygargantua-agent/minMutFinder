@@ -19,7 +19,7 @@
 
 process prot_names {
     input:
-    path out_dir
+    val out_dir
     file indelqual_prot_bam
     file indelqual_prot_bam_indexed
     file prot_variants_vcf
@@ -34,12 +34,13 @@ process prot_names {
 
 
     output:
-    path "${out_dir}/assembly/*_prot_name", optional: true
+    tuple val(out_dir.tokenize('/')[-1]), path("stage/assembly/*_prot_name", optional: true)
 
     script:
     """
+    ln -sfn "${out_dir}" stage
     DIR_SAMPLE=${out_dir}
-    SAMPLE=${out_dir.baseName}
+    SAMPLE=${out_dir.tokenize('/')[-1]}
     ASSEMBLY=${out_dir}/assembly
     grep "^>" ${prot_variants_AF05_fasta} | sed 's/^>//' | awk '{print \$1}' | uniq > ${out_dir}/assembly/prot_names.txt
     grep "^>" ${prot_variants_AF05_fasta} | sed 's/^>//' | awk -F "|" '{close(F); ID=\$0; gsub("^>", "", ID); F="'\${ASSEMBLY}/'"ID"_prot_name"} {print >> F}'
@@ -51,30 +52,34 @@ process protein_analysis {
     conda 'conda-forge::python conda-forge::pandas conda-forge::numpy conda-forge::plotly conda-forge::biopython'
 
     input:
-    path out_dir
+    val out_dir
     path ref_seq
     file protein
     file depth
 
     output:
-    // Exactly ONE file per sample. The per-protein CSVs are merged into this single
-    // table by the script above, so `wait_for_out_muts` receives one element per
-    // sample — matching `a_out_dir` and keeping Nextflow's element-wise pairing
-    // from cross-wiring samples together.
-    path("${out_dir}/mutations/${out_dir.baseName}_mutations.csv"), optional: true
-    file "${out_dir}/qc/*_qc_metrics.csv"
-    file "${out_dir}/assembly/*_depth.tsv"
+    // All three outputs are keyed by sample name so the workflow can join them back
+    // onto the sample bundle by key instead of pairing by channel index.
+    tuple val(out_dir.tokenize('/')[-1]), path("stage/mutations/${out_dir.tokenize('/')[-1]}_mutations.csv", optional: true)
+    tuple val(out_dir.tokenize('/')[-1]), path("stage/qc/*_qc_metrics.csv")
+    tuple val(out_dir.tokenize('/')[-1]), path("stage/assembly/*_depth.tsv")
 
     script:
     """
+    ln -sfn "${out_dir}" stage
     MUTATIONS=${out_dir}/mutations
-    SAMPLE=${out_dir.baseName}
+    SAMPLE=${out_dir.tokenize('/')[-1]}
 
     # Reset the QC metrics file before the per-protein loop. `by_protein_analysis.py`
     # opens it in append mode, so a repeat run of this process would otherwise stack
     # duplicate rows from the previous run. Truncating here keeps each run idempotent
     # without blocking retries or re-runs (which the old guard did).
-    mkdir -p "${out_dir}/qc"
+    mkdir -p "${out_dir}/qc" "${out_dir}/mutations"
+    # Also reset the stopper file: it is appended to once per protein and
+    # `wait_for_out_muts` compares its line count against prot_names.txt. After a
+    # retry/resume the appended lines would double up and make the counts disagree,
+    # which makes wait_for_out_muts write an EMPTY mutations table.
+    : > "${out_dir}/mutations/stopper"
     # Always write the header: `read_metrics.py` wrote it and a retry would fail on a
     # headerless CSV (pandas then infers a data row as the header).
     echo "sample,test,score" > "${out_dir}/qc/qc_metrics.csv"
@@ -82,7 +87,7 @@ process protein_analysis {
     while IFS= read -r prot; do
         echo -e ""\$prot" is the protein fasta name"
     export PYTHONPATH=;
-        python $projectDir/bin/by_protein_analysis.py --out-dir ${out_dir} --ref-seq ${ref_seq} --sample ${out_dir.baseName} --prot "\$prot"
+        python $projectDir/bin/by_protein_analysis.py --out-dir ${out_dir} --ref-seq ${ref_seq} --sample ${out_dir.tokenize('/')[-1]} --prot "\$prot"
         # A failed protein must abort the whole per-sample process instead of silently
         # skipping the `stopper` record — otherwise `wait_for_out_muts` never merges and
         # downstream processes die on a missing file.

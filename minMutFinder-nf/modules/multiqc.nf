@@ -21,14 +21,15 @@ process runMultiQC {
     conda 'bioconda::multiqc=1.35 bioconda::fastp=0.24.0 bioconda::samtools=1.13 bioconda::bcftools=1.15'
 
     input:
-    path sample_dirs
-    path out_root
+    val sample_dirs
+    val out_root
 
     output:
-    path "${out_root}/multiqc_report"
+    path "stage/multiqc_report"
 
     script:
     """
+    ln -sfn "${out_root}" stage
     export PYTHONPATH=;
     mkdir -p ${out_root}/multiqc_report
 

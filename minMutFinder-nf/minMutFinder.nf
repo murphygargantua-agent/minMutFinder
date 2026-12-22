@@ -226,145 +226,131 @@ Beginning of analysis:
         [name, r1, r2, ref_seq, out_dir]
     }.set { ch }
 
-    // Split the sample tuple into individual channels; Nextflow pairs them element-wise
-    // (the `ref_seq` field is broadcast to every instance).
-    def ch_r1 = ch.map { e -> e[1] }
-    def ch_r2 = ch.map { e -> e[2] }
-    def ch_ref_seq = ch.map { e -> e[3] }
-    // The per-sample output dirs are reused by the MultiQC step at the end of the
-    // workflow, so assign them to a value channel that can be subscribed to more
-    // than once by the processes below.
-    def ch_out_dir = ch.map { e -> e[4] }
+    // Per-sample sample bundle: one map per sample holding every value the processes
+    // need. Channels are joined back onto this bundle by sample name, so no two
+    // channels are ever paired by channel index. Nextflow emits process outputs in
+    // completion order; index pairing both cross-wires samples and makes each task's
+    // hash (and therefore `-resume`) depend on scheduling order.
+    def samples = ch.map { e -> [name: e[0], r1: e[1], r2: e[2], ref_seq: e[3], out_dir: e[4]] }
 
     // Create the per-sample output directories.
-    create_dirs(ch_out_dir)
+    create_dirs(samples.map { s -> s.out_dir })
     check_ref(ref_seq)
 
-    // ---------------------------------------------------------------------------
-    // Per-sample pipeline chain. Nextflow fans out each process once per sample
-    // (one DAG instance per channel element), then joins the channels again.
-    // ---------------------------------------------------------------------------
-    // Reference indexing (samtools env) and fastp QC (conda bioconda::fastp=0.24.0) are
-    // now separate processes: a failure in one env never breaks the other.
-    def (rfasta, rfasta_fai) = ref_faidx(ch_ref_seq, ch_out_dir)
+    // Reference indexing and fastp QC emit [sample, ...] keyed tuples.
+    def (ref_fasta_out, ref_fai_out) = ref_faidx(samples.map { s -> s.ref_seq }, samples.map { s -> s.out_dir })
+    def fastp_out = fastp_qc(
+        samples.map { s -> s.r1 }, samples.map { s -> s.r2 }, samples.map { s -> s.out_dir })
 
-    // fastp_qc now emits one tuple per sample: [sample_name, [fqr1, fqr2, fqUPr1, fqUPr2]],
-    // keyed on out_dir.baseName. .join() aligns both channels by that key so QC files
-    // always stay with their own sample's reads regardless of task completion order.
-    def fastp_out = fastp_qc(ch_r1, ch_r2, ch_out_dir)
+    // Join the keyed outputs onto the sample bundle. Every channel downstream is a
+    // map of THIS bundle, so all of them share one element order.
+    def b1 = samples.map { s -> [s.name, s] }
+        .join(ref_fasta_out)
+        .join(ref_fai_out)
+        .join(fastp_out)
+        .map { _k, s, fasta, fai, fq -> s + [fasta: fasta, fai: fai,
+                                             fqr1: fq[0], fqr2: fq[1], fqUPr1: fq[2], fqUPr2: fq[3]] }
 
-    def per_sample = ch.map { e -> [e[0], e] }.join(fastp_out)
-    // Result: [sample_name, [name, r1, r2, ref_seq, out_dir], [fqr1, fqr2, fqUPr1, fqUPr2]]
+    qc_metrics(
+        b1.map { s -> s.r1 }, b1.map { s -> s.r2 }, b1.map { s -> s.out_dir },
+        b1.map { s -> s.ref_seq }, b1.map { s -> s.fai },
+        b1.map { s -> s.fqr1 }, b1.map { s -> s.fqr2 },
+        b1.map { s -> s.fqUPr1 }, b1.map { s -> s.fqUPr2 })
 
-    def p_r1      = per_sample.map { e -> e[1][1] }
-    def p_r2      = per_sample.map { e -> e[1][2] }
-    def p_ref_seq = per_sample.map { e -> e[1][3] }
-    def p_out_dir = per_sample.map { e -> e[1][4] }
-    def p_fqr1    = per_sample.map { e -> e[2][0] }
-    def p_fqr2    = per_sample.map { e -> e[2][1] }
-    def p_fqUPr1  = per_sample.map { e -> e[2][2] }
-    def p_fqUPr2  = per_sample.map { e -> e[2][3] }
+    def map_out = map_to_reference(
+        b1.map { s -> s.r1 }, b1.map { s -> s.r2 }, b1.map { s -> s.ref_seq },
+        b1.map { s -> s.out_dir }, b1.map { s -> s.fai },
+        b1.map { s -> s.fqr1 }, b1.map { s -> s.fqr2 },
+        b1.map { s -> s.fqUPr1 }, b1.map { s -> s.fqUPr2 })
 
-    qc_metrics(p_r1, p_r2, p_out_dir, p_ref_seq, rfasta_fai, p_fqr1, p_fqr2, p_fqUPr1, p_fqUPr2)
+    def b2 = b1.map { s -> [s.name, s] }
+        .join(map_out)
+        .map { _k, s, m -> s + [map_sam: m[0], map_bam: m[1]] }
 
-    def map_out = map_to_reference(p_r1, p_r2, p_ref_seq, p_out_dir, rfasta_fai, p_fqr1, p_fqr2, p_fqUPr1, p_fqUPr2)
+    def variant_calling_out = variant_calling(
+        b2.map { s -> s.out_dir }, b2.map { s -> s.map_sam }, b2.map { s -> s.map_bam })
 
-    // ---------------------------------------------------------------------------
-    // ALIGNMENT FIX (CRITICAL): process-output channels emit values in *completion
-    // order*, which is NOT the same as the value channel above. Nextflow pairs paired
-    // channels element-wise by index, so a mismatch silently cross-wires whole samples.
-    // The processes now emit [sample_name, path] tuples (keyed on out_dir.baseName), so
-    // .join() aligns them by sample: one tuple per sample with every value in the same
-    // slot. Splitting back into individual channels guarantees alignment — no sorting
-    // required.
-    // ---------------------------------------------------------------------------
+    def b3 = b2.map { s -> [s.name, s] }
+        .join(variant_calling_out)
+        .map { _k, s, v -> s + [v_bam: v[0], v_bam_bai: v[1], v_vcf: v[2],
+                               v_sam: v[3], v_samfile: v[4]] }
 
-    // map_to_reference outputs are [sample_name, [sam_path, bam_path]] tuples keyed on
-    // out_dir.baseName. .join() aligns both channels by that key so the out_dir always
-    // stays with its own SAM/BAM regardless of task completion order.
-    def aligned1 = ch_out_dir.map { e -> [e.tokenize('/').last(), e] }.join(map_out)
-    def a_out_dir = aligned1.map { e -> e[1] }
-    def a_map_sam = aligned1.map { e -> e[2][0] }
-    def a_map_bam = aligned1.map { e -> e[2][1] }
+    def consensus_building_out = consensus_building(
+        b3.map { s -> s.out_dir }, b3.map { s -> s.v_vcf })
 
-    def variant_calling_out = variant_calling(a_out_dir, a_map_sam, a_map_bam)
+    def b4 = b3.map { s -> [s.name, s] }
+        .join(consensus_building_out)
+        .map { _k, s, c -> s + [v_vcf_gz: c[0], v_vcf_gz_csi: c[1], v_af05_vcf: c[2],
+                               v_af05_vcf_gz: c[3], v_af05_vcf_gz_csi: c[4], v_af05_fasta: c[5]] }
 
-    // Stage 2: join lofreq outputs (one tuple with all 5 paths per sample) with the
-    // out_dir channel. .join() aligns by key so the VCF always stays with its own sample.
-    def base = ch_out_dir.map { e -> [e.tokenize('/').last(), e] }
-    def aligned_lofreq = base.join(variant_calling_out)
+    def depth_out = consensus_depth(
+        b4.map { s -> s.out_dir }, b4.map { s -> s.map_sam }, b4.map { s -> s.map_bam })
 
-    // consensus_building receives BOTH values from the same channel (aligned_lofreq), so
-    // the VCF and BAM always stay paired for the same sample. Its output is joined with
-    // `base` by key, keeping each sample's files together.
-    def cons_out_dir = aligned_lofreq.map { e -> e[1] }
-    def a_v_vcf      = aligned_lofreq.map { e -> e[2][2] }
-    def a_v_bam      = aligned_lofreq.map { e -> e[2][0] }
-    def a_v_bam_bai  = aligned_lofreq.map { e -> e[2][1] }
-    def a_v_sam      = aligned_lofreq.map { e -> e[2][3] }
-    def a_v_samfile  = aligned_lofreq.map { e -> e[2][4] }
+    def b5 = b4.map { s -> [s.name, s] }
+        .join(depth_out)
+        .map { _k, s, d -> s + [depth: d] }
 
-    def consensus_building_out = consensus_building(cons_out_dir, a_v_vcf)
+    def prot_out = prot_names(
+        b5.map { s -> s.out_dir }, b5.map { s -> s.v_bam }, b5.map { s -> s.v_bam_bai },
+        b5.map { s -> s.v_vcf }, b5.map { s -> s.v_sam }, b5.map { s -> s.v_samfile },
+        b5.map { s -> s.v_vcf_gz }, b5.map { s -> s.v_vcf_gz_csi }, b5.map { s -> s.v_af05_vcf },
+        b5.map { s -> s.v_af05_vcf_gz }, b5.map { s -> s.v_af05_vcf_gz_csi },
+        b5.map { s -> s.v_af05_fasta })
 
-    // Stage 3: join bcftools outputs (now one tuple with all 6 paths per sample) with
-    // the base channel. .join() aligns by key so each sample's files stay together.
-    def aligned_bcftools = base.join(consensus_building_out)
+    def b6 = b5.map { s -> [s.name, s] }
+        .join(prot_out)
+        .map { _k, s, p -> s + [proteins: p] }
 
-    def a_v_vcf_gz   = aligned_bcftools.map { e -> e[2][0] }
-    def a_v_vcf_gz_csi = aligned_bcftools.map { e -> e[2][1] }
-    def a_v_af05_vcf   = aligned_bcftools.map { e -> e[2][2] }
-    def a_v_af05_vcf_gz   = aligned_bcftools.map { e -> e[2][3] }
-    def a_v_af05_vcf_gz_csi = aligned_bcftools.map { e -> e[2][4] }
-    def a_v_af05_fasta = aligned_bcftools.map { e -> e[2][5] }
-
-    def depth_tsv = consensus_depth(a_out_dir, a_map_sam, a_map_bam)
-
-    def proteins = prot_names(
-        a_out_dir, a_v_bam, a_v_bam_bai, a_v_vcf, a_v_sam, a_v_samfile, a_v_vcf_gz, a_v_vcf_gz_csi,
-        a_v_af05_vcf, a_v_af05_vcf_gz, a_v_af05_vcf_gz_csi, a_v_af05_fasta)
-
+    // protein_analysis emits three keyed outputs: merged mutations CSV, per-protein
+    // QC CSV files, per-protein depth tables.
     def (mut_csv, per_qc, per_depth) = protein_analysis(
-        a_out_dir, ch_ref_seq, proteins, depth_tsv)
+        b6.map { s -> s.out_dir }, b6.map { s -> s.ref_seq },
+        b6.map { s -> s.proteins }, b6.map { s -> s.depth })
 
-    // ---------------------------------------------------------------------------
-    // CRITICAL FIX: Nextflow pairs process inputs element-wise by INDEX, not by
-    // sample. A sample with 3 per-protein CSVs emitted 3 elements from the glob
-    // output while `a_out_dir` had one element per *sample* — pairing by index
-    // silently cross-wired samples (out_dir from X, mutations from Y). The merge
-    // of per-protein CSVs now happens inside `protein_analysis`, which emits the
-    // single merged `<sample>_mutations.csv`, so every channel has exactly one
-    // element per sample and pairing is correct.
-    // ---------------------------------------------------------------------------
-    def final_muts = wait_for_out_muts(
-        a_out_dir, a_v_bam, a_v_bam_bai, a_v_vcf, a_v_sam, a_v_samfile, a_v_vcf_gz, a_v_vcf_gz_csi,
-        a_v_af05_vcf, a_v_af05_vcf_gz, a_v_af05_vcf_gz_csi, a_v_af05_fasta,
-        mut_csv, per_qc, per_depth)
+    def b7 = b6.map { s -> [s.name, s] }
+        .join(mut_csv).map { _k, s, m -> s + [mut_csv: m] }
+        .map { s -> [s.name, s] }
+        .join(per_qc).map { _k, s, q -> s + [per_qc: q] }
+        .map { s -> [s.name, s] }
+        .join(per_depth).map { _k, s, d -> s + [per_depth: d] }
 
-    if ( annotate ){
-        annotateAndViz(ch_out_dir, ch_ref_seq, annotate, final_muts, params.syn_muts)
+    def final_muts_out = wait_for_out_muts(
+        b7.map { s -> s.out_dir },
+        b7.map { s -> s.v_bam }, b7.map { s -> s.v_bam_bai }, b7.map { s -> s.v_vcf },
+        b7.map { s -> s.v_sam }, b7.map { s -> s.v_samfile }, b7.map { s -> s.v_vcf_gz },
+        b7.map { s -> s.v_vcf_gz_csi }, b7.map { s -> s.v_af05_vcf },
+        b7.map { s -> s.v_af05_vcf_gz }, b7.map { s -> s.v_af05_vcf_gz_csi },
+        b7.map { s -> s.v_af05_fasta },
+        b7.map { s -> s.mut_csv }, b7.map { s -> s.per_qc }, b7.map { s -> s.per_depth })
+
+    def b8 = b7.map { s -> [s.name, s] }
+        .join(final_muts_out)
+        .map { _k, s, m -> s + [final_muts: m] }
+
+    if ( annotate ) {
+        annotateAndViz(
+            b8.map { s -> s.out_dir }, b8.map { s -> s.ref_seq },
+            b8.map { s -> annotate }, b8.map { s -> s.final_muts }, params.syn_muts)
     } else {
-        visualize_no_annotate(ch_out_dir, ch_ref_seq, final_muts, params.syn_muts)
+        visualize_no_annotate(
+            b8.map { s -> s.out_dir }, b8.map { s -> s.ref_seq },
+            b8.map { s -> s.final_muts }, params.syn_muts)
     }
 
     // ---------------------------------------------------------------------------
     // Merge per-sample results into master tables under out_path.
-    // The `.collect()` call reduces each channel to a single list of paths so the
-    // merge process is executed once with every sample (rather than once per
-    // sample), which is what the bash orchestrator did before.
+    // The `.collect()` call reduces each channel to a single list so the merge
+    // process is executed once with every sample.
     // ---------------------------------------------------------------------------
-    def all_muts = final_muts.collect()
-    def all_qc = per_qc.collect()
-    // Collect from `per_qc` (produced by `protein_analysis`) so runMultiQC waits
-    // for every per-sample process to finish before it starts. `per_qc` emits a
-    // list per CDS; some CDSs produce no output, so filter nulls and map each QC
-    // metrics file path back to its per-sample dir, then dedupe.
-    def all_dirs = per_qc.filter { item -> item != null }.map { qc ->
-        def f = qc instanceof List ? qc[0] : qc
-        f == null ? null : f.getParent().getParent()
-    }.filter { item -> item != null }.unique().collect()
+    def all_muts = b8.map { s -> s.final_muts }.collect()
+    def all_qc = b7.map { s -> s.per_qc }.collect()
+    def all_dirs = b7.map { s -> s.out_dir }.unique().collect()
 
     if (all_muts) { merge_mutations(all_muts, out_path) }
     if (all_qc) { merge_qc(all_qc, out_path) }
-    // Aggregate the per-sample QC logs and metrics into a single MultiQC report.
-    if (all_dirs) { runMultiQC(all_dirs, out_path) }
+    // `all_dirs` is a collected list of per-sample directories; join it into a sorted
+    // space-separated String so the process input is a plain `val` (directory path
+    // inputs are hashed by their full recursive contents, which changes every run and
+    // defeats -resume) and the value is order-independent.
+    if (all_dirs) { runMultiQC(all_dirs.map { dirs -> dirs.sort().join(' ') }, out_path) }
 }

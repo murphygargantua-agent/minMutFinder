@@ -206,12 +206,29 @@ find_pair() {
 sample_dir="$(cd "$sample_dir" && pwd)"
 
 # Append run ID to default output/work dirs so each run's merged outputs are
-# namespaced and don't overwrite previous runs.
+# namespaced and don't overwrite previous runs. With --resume, reuse the most
+# recent run's directories instead: the output dir is part of every task hash
+# (the per-sample out_dir is a process input) and the work dir holds the task
+# cache, so a new run-id directory would make -resume miss everything.
 if [[ "$default_output" == "true" ]]; then
-  output_dir="${output_dir}_${run_id}"
+  if [[ "$resume" == true ]]; then
+    _latest_out=$(ls -dt "${output_dir}"_* 2>/dev/null | head -1 || true)
+  fi
+  if [[ -n "${_latest_out:-}" ]]; then
+    output_dir="$_latest_out"
+  else
+    output_dir="${output_dir}_${run_id}"
+  fi
 fi
 if [[ "$default_work" == "true" ]]; then
-  work_dir="${work_dir}_${run_id}"
+  if [[ "$resume" == true ]]; then
+    _latest_work=$(ls -dt "${work_dir}"_* 2>/dev/null | head -1 || true)
+  fi
+  if [[ -n "${_latest_work:-}" ]]; then
+    work_dir="$_latest_work"
+  else
+    work_dir="${work_dir}_${run_id}"
+  fi
 fi
 
 output_dir="$(mkdir -p "$output_dir" && cd "$output_dir" && pwd)"
@@ -301,10 +318,18 @@ run_sample_bg() {
   local sample_name="${sample_path##*/}"
   local sdir="$sample_dir/$sample_path"
   local pair
-  # Create a unique local CWD for this sample's Nextflow run to avoid .nextflow lock conflicts on shared filesystems.
-  local sample_cwd
-  sample_cwd=$(mktemp -d /tmp/nextflow_cwd.XXXXXX) || die "Failed to create temp dir"
-  echo "  sample_cwd=$sample_cwd"
+  local out_path="$output_dir/$sample_name"
+  local wdir="$work_dir/$sample_name"
+  mkdir -p "$wdir"
+
+  # Nextflow keeps its run history and task-cache index in the LAUNCH directory
+  # (`$PWD/.nextflow/{history,cache}`). `-resume` looks up the previous session
+  # there, so the launch directory MUST be the same between runs — a fresh
+  # `mktemp -d` per launch makes `-resume` silently re-run the whole pipeline.
+  # Use a persistent per-sample directory instead: each sample gets its own
+  # `.nextflow/`, so parallel runs never contend on the same lock file.
+  local sample_cwd="$wdir/.nextflow_cwd"
+  mkdir -p "$sample_cwd"
 
   pair=$(find_pair "$sdir")
   local r1 r2
@@ -312,12 +337,8 @@ run_sample_bg() {
   r2=$(echo "$pair" | awk '{print $2}')
   if [[ -z "$r1" || -z "$r2" || ! -f "$r1" || ! -f "$r2" ]]; then
     echo "ERROR: no valid paired FASTQ in $sdir (found: '$r1' '$r2')" >&2
-    rm -rf "$sample_cwd"
     return 1
   fi
-  local out_path="$output_dir/$sample_name"
-  local wdir="$work_dir/$sample_name"
-  mkdir -p "$wdir"
 
   local log="$wdir/${sample_name}.log"
   local status_file="$wdir/${sample_name}.status"

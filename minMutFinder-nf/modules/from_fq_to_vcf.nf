@@ -27,14 +27,15 @@ process ref_faidx {
 
     input:
     path ref_seq
-    path out_dir
+    val out_dir
 
     output:
-    file "${out_dir}/assembly/ref_seq.fasta"
-    file "${out_dir}/assembly/ref_seq.fasta.fai"
+    tuple val(out_dir.tokenize('/')[-1]), path("stage/assembly/ref_seq.fasta")
+    tuple val(out_dir.tokenize('/')[-1]), path("stage/assembly/ref_seq.fasta.fai")
 
     script:
     """
+    ln -sfn "${out_dir}" stage
     DIR_SAMPLE=${out_dir}
     ASSEMBLY=${out_dir}/assembly
     mkdir -p "\${ASSEMBLY}"
@@ -53,21 +54,22 @@ process fastp_qc {
     input:
     file r1
     file r2
-    path out_dir
+    val out_dir
 
     output:
-    // Emit all 4 QC files as ONE tuple per sample, keyed on out_dir.baseName.
+    // Emit all 4 QC files as ONE tuple per sample, keyed on out_dir.tokenize('/')[-1].
     // Pairing by key (not by index) guarantees the QC files always stay with
     // their own sample's reads, regardless of task completion order.
-    tuple val(out_dir.baseName), path([
-        "${out_dir}/fastq/${out_dir.baseName}_qc_R1.fastq.gz",
-        "${out_dir}/fastq/${out_dir.baseName}_qc_R2.fastq.gz",
-        "${out_dir}/fastq/${out_dir.baseName}_qc_R1_unpaired.fastq.gz",
-        "${out_dir}/fastq/${out_dir.baseName}_qc_R2_unpaired.fastq.gz"
+    tuple val(out_dir.tokenize('/')[-1]), path([
+        "stage/fastq/${out_dir.tokenize('/')[-1]}_qc_R1.fastq.gz",
+        "stage/fastq/${out_dir.tokenize('/')[-1]}_qc_R2.fastq.gz",
+        "stage/fastq/${out_dir.tokenize('/')[-1]}_qc_R1_unpaired.fastq.gz",
+        "stage/fastq/${out_dir.tokenize('/')[-1]}_qc_R2_unpaired.fastq.gz"
     ])
 
     script:
     """
+    ln -sfn "${out_dir}" stage
     DIR_SAMPLE=${out_dir}
     FASTQ=${out_dir}/fastq
     mkdir -p "\${FASTQ}"
@@ -97,7 +99,7 @@ process map_to_reference {
     path r1
     path r2
     path ref_seq
-    path out_dir
+    val out_dir
     file ref_seq_fai
     file fqr1
     file fqr2
@@ -105,13 +107,14 @@ process map_to_reference {
     file fqUPr2
 
     output:
-    tuple val(out_dir.baseName), path([
-        "${out_dir}/assembly/${out_dir.baseName}_reads-mapped_to_prot.sam",
-        "${out_dir}/assembly/${out_dir.baseName}_reads-mapped_to_prot.bam"
+    tuple val(out_dir.tokenize('/')[-1]), path([
+        "stage/assembly/${out_dir.tokenize('/')[-1]}_reads-mapped_to_prot.sam",
+        "stage/assembly/${out_dir.tokenize('/')[-1]}_reads-mapped_to_prot.bam"
     ])
 
     script:
     """
+    ln -sfn "${out_dir}" stage
     DIR_SAMPLE=${out_dir}
     SAMPLE=\$(basename \${DIR_SAMPLE})
     ASSEMBLY=${out_dir}/assembly
@@ -131,21 +134,22 @@ process variant_calling {
     conda 'bioconda::lofreq=2.1.5'
 
     input:
-    path out_dir
+    val out_dir
     file sam
     file bam
 
     output:
-    tuple val(out_dir.baseName), path([
-        "${out_dir}/variant_calling/${out_dir.baseName}_indelqual_prot.bam",
-        "${out_dir}/variant_calling/${out_dir.baseName}_indelqual_prot.bam.bai",
-        "${out_dir}/variant_calling/${out_dir.baseName}_prot_variants.vcf",
-        "${out_dir}/variant_calling/${out_dir.baseName}_indelqual_prot.sam",
-        "${out_dir}/variant_calling/samfile.sam"
+    tuple val(out_dir.tokenize('/')[-1]), path([
+        "stage/variant_calling/${out_dir.tokenize('/')[-1]}_indelqual_prot.bam",
+        "stage/variant_calling/${out_dir.tokenize('/')[-1]}_indelqual_prot.bam.bai",
+        "stage/variant_calling/${out_dir.tokenize('/')[-1]}_prot_variants.vcf",
+        "stage/variant_calling/${out_dir.tokenize('/')[-1]}_indelqual_prot.sam",
+        "stage/variant_calling/samfile.sam"
     ])
 
     script:
     """
+    ln -sfn "${out_dir}" stage
     DIR_SAMPLE=${out_dir}
     SAMPLE=\$(basename \${DIR_SAMPLE})
     ASSEMBLY=${out_dir}/assembly
@@ -213,21 +217,22 @@ process consensus_building {
     conda 'bioconda::bcftools=1.25'
 
     input:
-    path out_dir
+    val out_dir
     file prot_variants_vcf
 
     output:
-    tuple val(out_dir.baseName), path([
-        "${out_dir}/variant_calling/${out_dir.baseName}_prot_variants.vcf.gz",
-        "${out_dir}/variant_calling/${out_dir.baseName}_prot_variants.vcf.gz.csi",
-        "${out_dir}/variant_calling/${out_dir.baseName}_prot_variants_AF-0.05.vcf",
-        "${out_dir}/variant_calling/${out_dir.baseName}_prot_variants_AF-0.05.vcf.gz",
-        "${out_dir}/variant_calling/${out_dir.baseName}_prot_variants_AF-0.05.vcf.gz.csi",
-        "${out_dir}/assembly/${out_dir.baseName}_prot_variants_AF-0.05.fasta"
+    tuple val(out_dir.tokenize('/')[-1]), path([
+        "stage/variant_calling/${out_dir.tokenize('/')[-1]}_prot_variants.vcf.gz",
+        "stage/variant_calling/${out_dir.tokenize('/')[-1]}_prot_variants.vcf.gz.csi",
+        "stage/variant_calling/${out_dir.tokenize('/')[-1]}_prot_variants_AF-0.05.vcf",
+        "stage/variant_calling/${out_dir.tokenize('/')[-1]}_prot_variants_AF-0.05.vcf.gz",
+        "stage/variant_calling/${out_dir.tokenize('/')[-1]}_prot_variants_AF-0.05.vcf.gz.csi",
+        "stage/assembly/${out_dir.tokenize('/')[-1]}_prot_variants_AF-0.05.fasta"
     ])
 
     script:
     """
+    ln -sfn "${out_dir}" stage
     DIR_SAMPLE=${out_dir}
     SAMPLE=\$(basename \${DIR_SAMPLE})
     ASSEMBLY=${out_dir}/assembly
@@ -266,7 +271,7 @@ process map_to_consensus {
     conda 'bioconda::bwa-mem2=2.3 bioconda::samtools=1.25'
 
     input:
-    path out_dir
+    val out_dir
     file indelqual_prot_bam
     file indelqual_prot_bam_indexed
     file prot_variants_vcf
@@ -280,11 +285,12 @@ process map_to_consensus {
     file prot_variants_AF05_fasta
 
     output:
-    file "${out_dir}/assembly/${out_dir.baseName}_reads_mapped_consensus.sam"
-    file "${out_dir}/assembly/${out_dir.baseName}_reads_mapped_consensus.bam"
+    file "stage/assembly/${out_dir.tokenize('/')[-1]}_reads_mapped_consensus.sam"
+    file "stage/assembly/${out_dir.tokenize('/')[-1]}_reads_mapped_consensus.bam"
 
     script:
     """
+    ln -sfn "${out_dir}" stage
     DIR_SAMPLE=${out_dir}
     SAMPLE=\$(basename \${DIR_SAMPLE})
     ASSEMBLY=${out_dir}/assembly
@@ -308,17 +314,18 @@ process consensus_depth {
     conda 'bioconda::samtools=1.25'
 
     input:
-    path out_dir
+    val out_dir
     file sam
     file bam
 
 
     output:
-    file "${out_dir}/assembly/${out_dir.baseName}_depth_consensus.tsv"
+    tuple val(out_dir.tokenize('/')[-1]), path("stage/assembly/${out_dir.tokenize('/')[-1]}_depth_consensus.tsv")
 
 
     script:
     """
+    ln -sfn "${out_dir}" stage
     DIR_SAMPLE=${out_dir}
     SAMPLE=\$(basename \${DIR_SAMPLE})
     ASSEMBLY=${out_dir}/assembly
@@ -336,7 +343,7 @@ process qc_metrics {
     input:
     file r1
     file r2
-    path out_dir
+    val out_dir
     file ref_seq
     file ref_seq_fai
     file fqr1
@@ -345,13 +352,14 @@ process qc_metrics {
     file fqUPr2
 
     output:
-    file "${out_dir}/qc/qc_metrics.csv"
-    file "${out_dir}/plots/qc_metrics.svg"
+    file "stage/qc/qc_metrics.csv"
+    file "stage/plots/qc_metrics.svg"
 
 
     script:
     """
+    ln -sfn "${out_dir}" stage
     export PYTHONPATH=;
-    python3 $projectDir/bin/read_metrics.py --out-dir ${out_dir} --r1 ${r1} --r2 ${r2} --sample ${out_dir.baseName} --r1qc ${fqr1} --r1UPqc ${fqUPr1} --r2qc ${fqr2} --r2UPqc ${fqUPr2}
+    python3 $projectDir/bin/read_metrics.py --out-dir ${out_dir} --r1 ${r1} --r2 ${r2} --sample ${out_dir.tokenize('/')[-1]} --r1qc ${fqr1} --r1UPqc ${fqUPr1} --r2qc ${fqr2} --r2UPqc ${fqUPr2}
     """
 }
