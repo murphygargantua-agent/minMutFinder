@@ -1,11 +1,19 @@
 # Continuous integration for minMutFinder: run the pipeline end-to-end on
 # synthetic data and assert that every sample produced real QC outputs.
 #
-# The pipeline has two regression hazards this workflow guards against:
+# The regression hazards this workflow guards against:
 #   1. fastp_qc tasks must receive their own sample's FASTQs (no cross-wiring),
 #      so the manifest/sample id is checked in the fastp JSON.
 #   2. manifest / scan mode inputs must stage as real symlinks, never as text
 #      files containing a path, so QC FASTQs and fastp JSONs are non-empty.
+#   3. --annotate must actually read the annotation TSV (a `file` input turns a
+#      String path into a text file, leaving the DRM table empty) and the
+#      annotated mutations CSV / DRM MultiQC table must be produced.
+#   4. target coverage visuals (per-CDSS depth profiles + heatmaps) and the
+#      per-sample coverage table must be present in the MultiQC report.
+#   5. -resume must converge: a second resume run re-executes nothing.
+#   6. the failure-mode samples (no reads, trimmed-to-empty, unmappable reads,
+#      tiny coverage, exact reference) must still complete without crashing.
 
 name: CI
 
@@ -53,6 +61,11 @@ jobs:
         run: |
           python3 tests/test_by_protein_analysis.py
           python3 tests/test_missing_file_guards.py
+          python3 tests/test_annotate_and_viz.py
+          python3 tests/test_tiling_viz.py
+          python3 tests/test_coverage_mqc.py
+      - name: run run_multi.sh tests
+        run: bash tests/test_run_multi.sh
 
   e2e-test:
     name: e2e (${{ matrix.nf }})
@@ -80,7 +93,9 @@ jobs:
       - name: cache nextflow conda envs
         uses: actions/cache@v4
         with:
-          path: ~/.nextflow/conda
+          path: |
+            ~/.nextflow/conda
+            minMutFinder-nf/work/conda
           key: nf-conda-${{ runner.os }}-${{ matrix.nf }}
           restore-keys: |
             nf-conda-${{ runner.os }}-${{ matrix.nf }}
@@ -91,15 +106,51 @@ jobs:
           python3 generate_test_data.py .
           ls synth_data/
 
-      - name: run pipeline (manifest mode)
+      # Annotated run: exercises the DRM matching path (annotation TSV is read,
+      # DRM MultiQC table written, mutations CSV gets the annotated columns).
+      - name: run pipeline (manifest mode, --annotate)
         id: run_manifest
         run: |
           cd minMutFinder-nf
           nextflow run minMutFinder.nf \
             --manifest ci_manifest.csv \
             --ref_seq resources/cmv_cds.fasta \
+            --annotate ci_annotate.tsv \
             --out_path /tmp/nf_ci_manifest || { echo "::error::manifest run failed" ; exit 1; }
 
+      - name: verify manifest outputs
+        run: python3 .github/workflows/verify_outputs.py --annotate /tmp/nf_ci_manifest
+
+      # Cache regression: after a completed run, two -resume passes must settle so
+      # that the second one re-executes nothing (the first may re-run the
+      # annotate/viz tail because annotate rewrites the mutations CSV).
+      # NOTE: `-resume` picks the LAST session of the launch dir, so this step must
+      # run right after the manifest run — before any other pipeline run in the
+      # same cwd (the scan run below would otherwise become the last session).
+      - name: resume cache regression (annotate run)
+        run: |
+          cd minMutFinder-nf
+          for i in 1 2; do
+            nextflow run minMutFinder.nf \
+              --manifest ci_manifest.csv \
+              --ref_seq resources/cmv_cds.fasta \
+              --annotate ci_annotate.tsv \
+              --out_path /tmp/nf_ci_manifest \
+              -resume > /tmp/resume_$i.log 2>&1 || { tail -60 /tmp/resume_$i.log; exit 1; }
+          done
+          submitted=$(grep -c 'Submitted process' .nextflow.log || true)
+          cached=$(grep -c 'Cached process' .nextflow.log || true)
+          echo "second resume: cached=$cached submitted=$submitted"
+          if [ "$submitted" -ne 0 ] || [ "$cached" -eq 0 ]; then
+            echo "::error::-resume did not converge: $submitted process(es) re-ran on the second resume"
+            grep 'Submitted process' .nextflow.log | head -20
+            exit 1
+          fi
+
+      - name: verify manifest outputs after resume
+        run: python3 .github/workflows/verify_outputs.py --annotate /tmp/nf_ci_manifest
+
+      # Scan mode runs without --annotate (covers the visualize_no_annotate branch).
       - name: run pipeline (scan mode)
         id: run_scan
         run: |
@@ -109,9 +160,8 @@ jobs:
             --ref_seq resources/cmv_cds.fasta \
             --out_path /tmp/nf_ci_scan || { echo "::error::scan run failed" ; exit 1; }
 
-      - name: verify outputs
-        run: |
-          python3 .github/workflows/verify_outputs.py /tmp/nf_ci_manifest /tmp/nf_ci_scan
+      - name: verify scan outputs
+        run: python3 .github/workflows/verify_outputs.py /tmp/nf_ci_scan
 
       - name: upload qc report
         if: always()
@@ -119,4 +169,61 @@ jobs:
         with:
           name: multiqc-report-${{ matrix.nf }}
           path: /tmp/nf_ci_manifest/multiqc_report/
+          retention-days: 30
+
+  edge-cases:
+    name: edge cases (${{ matrix.nf }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        nf: [26.10.5]
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      - name: install nextflow ${{ matrix.nf }}
+        run: |
+          curl -sL https://github.com/nextflow-io/nextflow/releases/download/v${{ matrix.nf }}/nextflow -o /usr/local/bin/nextflow
+          chmod +x /usr/local/bin/nextflow
+          nextflow -version
+
+      - name: install conda (required by nextflow.config conda.enabled)
+        uses: conda-incubator/setup-miniconda@v3
+        with:
+          auto-activate: true
+          channels: conda-forge, bioconda
+
+      - name: cache nextflow conda envs
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.nextflow/conda
+            minMutFinder-nf/work/conda
+          key: nf-conda-${{ runner.os }}-${{ matrix.nf }}
+          restore-keys: |
+            nf-conda-${{ runner.os }}-${{ matrix.nf }}
+
+      - name: generate edge-case inputs (no reads / bad quality / random / low coverage / exact ref / normal)
+        run: |
+          python3 minMutFinder-nf/generate_edge_case_data.py \
+            /tmp/edge_data minMutFinder-nf/resources/cmv_cds.fasta /tmp/edge_manifest.csv
+
+      - name: run pipeline (edge cases)
+        run: |
+          cd minMutFinder-nf
+          nextflow run minMutFinder.nf \
+            --manifest /tmp/edge_manifest.csv \
+            --ref_seq resources/cmv_cds.fasta \
+            --out_path /tmp/nf_edge || { echo "::error::edge-case run failed"; exit 1; }
+
+      - name: verify edge-case outputs
+        run: python3 .github/workflows/verify_edge_cases.py /tmp/nf_edge
+
+      - name: upload edge-case qc report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: multiqc-report-edge-${{ matrix.nf }}
+          path: /tmp/nf_edge/multiqc_report/
           retention-days: 30
