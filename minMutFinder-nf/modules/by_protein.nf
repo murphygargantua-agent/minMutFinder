@@ -80,9 +80,17 @@ process protein_analysis {
     # retry/resume the appended lines would double up and make the counts disagree,
     # which makes wait_for_out_muts write an EMPTY mutations table.
     : > "${out_dir}/mutations/stopper"
-    # Always write the header: `read_metrics.py` wrote it and a retry would fail on a
-    # headerless CSV (pandas then infers a data row as the header).
-    echo "sample,test,score" > "${out_dir}/qc/qc_metrics.csv"
+    # Reset the per-protein QC rows, but KEEP the read-level rows that read_metrics.py
+    # (the qc_metrics process) already wrote — reads_total, reads_filt_qc,
+    # reads_filt_qc_paired. Truncating the whole file to the header silently deletes
+    # those three rows.
+    if [ -f "${out_dir}/qc/qc_metrics.csv" ] && head -n 1 "${out_dir}/qc/qc_metrics.csv" | grep -q '^sample,test,score'; then
+        head -n 1 "${out_dir}/qc/qc_metrics.csv" > "${out_dir}/qc/qc_metrics.keep"
+        tail -n +2 "${out_dir}/qc/qc_metrics.csv" | awk -F, '\$2 !~ /^(length|n_percentage|coverage|median|Q1|Q3)_/' >> "${out_dir}/qc/qc_metrics.keep"
+        mv "${out_dir}/qc/qc_metrics.keep" "${out_dir}/qc/qc_metrics.csv"
+    else
+        echo "sample,test,score" > "${out_dir}/qc/qc_metrics.csv"
+    fi
 
     while IFS= read -r prot; do
         echo -e ""\$prot" is the protein fasta name"

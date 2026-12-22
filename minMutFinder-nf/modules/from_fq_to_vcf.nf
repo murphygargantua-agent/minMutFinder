@@ -352,8 +352,8 @@ process qc_metrics {
     file fqUPr2
 
     output:
-    file "stage/qc/qc_metrics.csv"
-    file "stage/plots/qc_metrics.svg"
+    tuple val(out_dir.tokenize('/')[-1]), path("stage/qc/qc_metrics.csv")
+    tuple val(out_dir.tokenize('/')[-1]), path("stage/plots/qc_metrics.svg")
 
 
     script:

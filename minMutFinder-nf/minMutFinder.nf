@@ -251,19 +251,26 @@ Beginning of analysis:
         .map { _k, s, fasta, fai, fq -> s + [fasta: fasta, fai: fai,
                                              fqr1: fq[0], fqr2: fq[1], fqUPr1: fq[2], fqUPr2: fq[3]] }
 
-    qc_metrics(
+    def (qc_csv_out, _qc_plot_out) = qc_metrics(
         b1.map { s -> s.r1 }, b1.map { s -> s.r2 }, b1.map { s -> s.out_dir },
         b1.map { s -> s.ref_seq }, b1.map { s -> s.fai },
         b1.map { s -> s.fqr1 }, b1.map { s -> s.fqr2 },
         b1.map { s -> s.fqUPr1 }, b1.map { s -> s.fqUPr2 })
 
-    def map_out = map_to_reference(
-        b1.map { s -> s.r1 }, b1.map { s -> s.r2 }, b1.map { s -> s.ref_seq },
-        b1.map { s -> s.out_dir }, b1.map { s -> s.fai },
-        b1.map { s -> s.fqr1 }, b1.map { s -> s.fqr2 },
-        b1.map { s -> s.fqUPr1 }, b1.map { s -> s.fqUPr2 })
+    // Fold the qc_metrics output into the bundle before anything downstream runs.
+    // `protein_analysis` rewrites qc/qc_metrics.csv (keeping the read-level rows), so
+    // it must only start after read_metrics.py has written them.
+    def b1q = b1.map { s -> [s.name, s] }
+        .join(qc_csv_out)
+        .map { _k, s, q -> s + [qc_csv: q] }
 
-    def b2 = b1.map { s -> [s.name, s] }
+    def map_out = map_to_reference(
+        b1q.map { s -> s.r1 }, b1q.map { s -> s.r2 }, b1q.map { s -> s.ref_seq },
+        b1q.map { s -> s.out_dir }, b1q.map { s -> s.fai },
+        b1q.map { s -> s.fqr1 }, b1q.map { s -> s.fqr2 },
+        b1q.map { s -> s.fqUPr1 }, b1q.map { s -> s.fqUPr2 })
+
+    def b2 = b1q.map { s -> [s.name, s] }
         .join(map_out)
         .map { _k, s, m -> s + [map_sam: m[0], map_bam: m[1]] }
 
@@ -330,7 +337,7 @@ Beginning of analysis:
     if ( annotate ) {
         annotateAndViz(
             b8.map { s -> s.out_dir }, b8.map { s -> s.ref_seq },
-            b8.map { s -> annotate }, b8.map { s -> s.final_muts }, params.syn_muts)
+            b8.map { _s -> annotate }, b8.map { s -> s.final_muts }, params.syn_muts)
     } else {
         visualize_no_annotate(
             b8.map { s -> s.out_dir }, b8.map { s -> s.ref_seq },
@@ -343,7 +350,10 @@ Beginning of analysis:
     // process is executed once with every sample.
     // ---------------------------------------------------------------------------
     def all_muts = b8.map { s -> s.final_muts }.collect()
-    def all_qc = b7.map { s -> s.per_qc }.collect()
+    // Merge the sample-level qc_metrics.csv (read-level rows + per-protein rows),
+    // which is what run_multi.sh merges too. `per_qc` only holds the per-protein
+    // QC CSVs and would leave out reads_total / reads_filt_qc / reads_filt_qc_paired.
+    def all_qc = b7.map { s -> s.qc_csv }.collect()
     def all_dirs = b7.map { s -> s.out_dir }.unique().collect()
 
     if (all_muts) { merge_mutations(all_muts, out_path) }

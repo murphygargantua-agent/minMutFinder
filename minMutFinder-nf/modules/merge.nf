@@ -39,7 +39,9 @@ process merge_mutations {
 
 process merge_qc {
     input:
-    path qc_csv
+    // Every sample's file is named qc_metrics.csv, so stage them under unique names
+    // (Nextflow rejects duplicate staged file names otherwise).
+    path qc_csv, stageAs: 'qc_*.csv'
     val out_root
 
     output:
