@@ -28,6 +28,27 @@ _MUT_COLS = ["SampleID", "Gene", "Mutation_type", "Aa_change",
              "Type_of_aa_change", "Nt_mutation", "Mutation_frequency"]
 
 
+def _gene_key(value):
+    """Gene key used to match the annotation table: the CDS name without `|<contig>`.
+
+    `resources/cmv_cds.fasta` headers look like `>UL54|NC_006273.2`, so the
+    mutation table's Gene column carries `UL54|NC_006273.2`, while annotation
+    tables (e.g. HerpesDRG-derived) usually list plain gene names (`UL54`).
+    Comparing only the part before `|` (whitespace stripped) on both sides lets
+    either convention match.
+    """
+    return str(value).split('|')[0].strip()
+
+
+def _matching_rows(df_muts, gene, mutation):
+    """Rows of df_muts matching an annotation (gene, mutation) pair."""
+    if 'Gene' not in df_muts.columns or 'Aa_change' not in df_muts.columns:
+        return df_muts.iloc[0:0]
+    gene_mask = df_muts['Gene'].map(_gene_key) == _gene_key(gene)
+    mut_mask = df_muts['Aa_change'].astype(str).str.strip() == str(mutation).strip()
+    return df_muts[gene_mask & mut_mask]
+
+
 def _normalise_muts(df):
     """Keep only the 7 base columns, in canonical order.
 
@@ -120,16 +141,11 @@ if (one):
     one.columns = annotate.columns
     print(one)
     for index in one.index:
-        print(df_muts_ALL.Gene)
-        if (
-            df_muts_ALL.Gene[df_muts_ALL.Gene == str(one.name[index])].shape[0] > 0
-        ) and (
-            df_muts_ALL[df_muts_ALL.Aa_change == str(one.mutation[index])].shape[0] > 0
-        ):
-            row = df_muts_ALL[df_muts_ALL.Aa_change == str(one.mutation[index])].reset_index(drop=True)
-            row.columns = df_muts_ALL.columns
-            row['Resistant'] = ['yes']
-            row['Resistant_mutation'] = [str(one.mutation[index])]
+        matched = _matching_rows(df_muts_ALL, one.name[index], one.mutation[index])
+        if len(matched) > 0:
+            row = matched.reset_index(drop=True)
+            row['Resistant'] = 'yes'
+            row['Resistant_mutation'] = str(one.mutation[index])
             if resistant_df.size > 0:
                 resistant_df = pd.concat([resistant_df, row])
             else:
@@ -139,33 +155,25 @@ if (more_than_one):
     more_than_one = pd.DataFrame(more_than_one)
     more_than_one.columns = annotate.columns
     for index in more_than_one.index:
-        all_muts = False
-        for muts in more_than_one.mutation[index].split('+'):
-            if (
-                df_muts_ALL.Gene[df_muts_ALL.Gene == more_than_one.name[index]].shape[0] > 0
-            ) and (
-                df_muts_ALL[df_muts_ALL.Aa_change == muts].shape[0] > 0
-            ):
-                all_muts = True
-            else:
+        parts = [m.strip() for m in str(more_than_one.mutation[index]).split('+') if m.strip()]
+        matched_parts = []
+        all_muts = len(parts) > 0
+        for muts in parts:
+            matched = _matching_rows(df_muts_ALL, more_than_one.name[index], muts)
+            if len(matched) == 0:
                 all_muts = False
-                continue
+                break
+            matched_parts.append(matched)
 
         if (all_muts):
-            for muts in more_than_one.mutation[index].split('+'):
-                if (
-                    df_muts_ALL.Gene[df_muts_ALL.Gene == more_than_one.name[index]].shape[0] > 0
-                ) and (
-                    df_muts_ALL[df_muts_ALL.Aa_change == muts].shape[0] > 0
-                ):
-                    row = df_muts_ALL[df_muts_ALL.Aa_change == muts].reset_index(drop=True)
-                    row.columns = df_muts_ALL.columns
-                    row['Resistant'] = ['yes']
-                    row['Resistant_mutation'] = more_than_one.mutation[index]
-                    if resistant_df.size > 0:
-                        resistant_df = pd.concat([resistant_df, row])
-                    else:
-                        resistant_df = row
+            for matched in matched_parts:
+                row = matched.reset_index(drop=True)
+                row['Resistant'] = 'yes'
+                row['Resistant_mutation'] = more_than_one.mutation[index]
+                if resistant_df.size > 0:
+                    resistant_df = pd.concat([resistant_df, row])
+                else:
+                    resistant_df = row
 
 resistant_df = resistant_df.reset_index(drop=True)
 print('Resistant mutations found:')

@@ -27,7 +27,7 @@ MUT_HEADER = ("SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,"
 MUT_ROW = 'S1,UL27,MUTATION,T228R,"No_Change, stayed Hydrophobic",C683G,0.5\n'
 
 
-def _fixture(tmp, annotate_rows):
+def _fixture(tmp, annotate_rows, mut_row=MUT_ROW):
     ref = os.path.join(tmp, "ref.fasta")
     with open(ref, "w") as fh:
         fh.write(">UL27\n" + "ATG" * 40 + "\n")
@@ -39,7 +39,7 @@ def _fixture(tmp, annotate_rows):
     with open(os.path.join(out_dir, "qc", "qc_metrics.csv"), "w") as fh:
         fh.write("sample,test,score\nS1,reads_total,100\n")
     with open(os.path.join(out_dir, "mutations", "S1_mutations.csv"), "w") as fh:
-        fh.write(MUT_HEADER + MUT_ROW)
+        fh.write(MUT_HEADER + mut_row)
     annotate = os.path.join(tmp, "annotate.tsv")
     with open(annotate, "w") as fh:
         fh.write("name\tmutation\n")
@@ -114,7 +114,46 @@ def test_no_drm_match_no_table():
         shutil.rmtree(tmp)
 
 
+def test_contig_suffix_gene_matches_plain_annotation_name():
+    """Annotation names are plain (`UL27`) while Gene carries `|NC_006273.2`."""
+    tmp = tempfile.mkdtemp(prefix="mm_annot_contig_")
+    try:
+        mut_row = 'S1,UL27|NC_006273.2,MUTATION,T228R,"No_Change, stayed Hydrophobic",C683G,0.5\n'
+        out_dir, ref, annotate = _fixture(tmp, [("UL27", "T228R")], mut_row=mut_row)
+        p = _run(out_dir, ref, annotate)
+        assert p.returncode == 0, p.stdout + p.stderr
+        drm_csv = os.path.join(out_dir, "qc", "S1_drms_mqc.csv")
+        assert os.path.isfile(drm_csv), \
+            "DRM table not written when annotation name is plain and Gene has |contig"
+        rows = [l for l in open(drm_csv).read().splitlines() if not l.startswith("#")]
+        assert rows[1].split(",")[0] == "S1 | UL27|NC_006273.2 | T228R", rows[1]
+        muts = os.path.join(out_dir, "mutations", "S1_mutations.csv")
+        with open(muts, newline="") as fh:
+            mrows = list(csv.reader(fh))
+        rec = dict(zip(mrows[0], mrows[1]))
+        assert rec["Annotated"] == "yes", rec
+        print("PASS: plain annotation gene name matches contig-suffixed Gene column")
+    finally:
+        shutil.rmtree(tmp)
+
+
+def test_combined_annotation_requires_all_parts():
+    """`A+B` annotations only match when every part is present in that gene."""
+    tmp = tempfile.mkdtemp(prefix="mm_annot_plus_")
+    try:
+        out_dir, ref, annotate = _fixture(tmp, [("UL27", "T228R+Z999Z")])
+        p = _run(out_dir, ref, annotate)
+        assert p.returncode == 0, p.stdout + p.stderr
+        assert not os.path.exists(os.path.join(out_dir, "qc", "S1_drms_mqc.csv")), \
+            "combined annotation should not match when a part is missing"
+        print("PASS: combined annotation requires all mutation parts present")
+    finally:
+        shutil.rmtree(tmp)
+
+
 if __name__ == "__main__":
     test_drm_table_and_annotated_columns()
     test_no_drm_match_no_table()
+    test_contig_suffix_gene_matches_plain_annotation_name()
+    test_combined_annotation_requires_all_parts()
     print("all annotate_and_viz tests passed")
