@@ -67,6 +67,7 @@ jobs:
           python3 tests/test_annotate_and_viz.py
           python3 tests/test_tiling_viz.py
           python3 tests/test_coverage_mqc.py
+          python3 tests/test_multiqc_config.py
       - name: run run_multi.sh tests
         run: bash tests/test_run_multi.sh
 
