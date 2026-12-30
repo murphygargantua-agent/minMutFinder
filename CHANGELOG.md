@@ -11,10 +11,10 @@ this file is hand-curated with the design narrative.
 
 ## [Unreleased]
 
-## [1.1.0] - 2026-12-30
+## [0.1.0] - 2026-12-30
 
 Initial semantic-release baseline. The pipeline itself is unchanged from
-the previous `1.0.0` surfaces; the version is seeded at `1.1.0` to start
+the previous `1.0.0` surfaces; the version is seeded at `0.1.0` to start
 conventional-commit-driven releases from a known-good state.
 
 ### Added
