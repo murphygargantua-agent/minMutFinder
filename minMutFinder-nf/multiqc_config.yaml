@@ -8,6 +8,29 @@
 title: "minMutFinder - QC Report"
 comment: "MultiQC report of the minMutFinder minority mutation analysis. Each sample's QC metrics, read mapping and variant calling logs are merged here."
 
+# Unify General Statistics sample names: the fastp, samtools_stats and
+# bcftools_stats modules derive sample names from log filenames, which
+# carry module suffixes (``<sample>_fastp.json``, ``<sample>_samtools_stats.txt``,
+# ``<sample>_bcftools_stats.txt``) and fastp names can also carry an Illumina
+# lane suffix (``<sample>_S2``). Without cleaning, one sample shows up as
+# three rows. Stripping the suffixes collapses them into a single row per
+# sample; this is safe because the three modules contribute disjoint
+# metrics (fastp / samtools / bcftools namespaces never overlap for a
+# sample). Scoped per module so other files are untouched.
+extra_fn_clean_exts:
+  - type: regex
+    pattern: "_fastp$"
+    module: fastp
+  - type: regex
+    pattern: "_S\\d+$"
+    module: fastp
+  - type: regex
+    pattern: "_samtools_stats$"
+    module: samtools_stats
+  - type: regex
+    pattern: "_bcftools_stats$|_prot_variants$"
+    module: bcftools_stats
+
 # Keep the default template; use 'simple' for a lighter report or 'gathered' to
 # only show the general statistics table.
 template: default
