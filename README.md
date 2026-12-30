@@ -373,6 +373,17 @@ This multi-CDS pipeline and multi-sample orchestration were validated end-to-end
 
 ---
 
+## 📊 MultiQC report
+
+Every run writes a MultiQC report to `<out_path>/multiqc_report/`.
+How each value in it is calculated — which ones are verbatim tool
+output (fastp, samtools stats, bcftools stats) and which are computed
+by this pipeline's custom Python (QC metrics, coverage, mutations) —
+is documented in
+[`minMutFinder-nf/docs/multiqc-metrics.md`](minMutFinder-nf/docs/multiqc-metrics.md).
+
+---
+
 ## 🌿 Contributing: gitflow + semantic releases
 
 This repo follows a lightweight gitflow:
