@@ -22,6 +22,9 @@ on:
     branches: [main, NF26_2]
   pull_request:
     branches: [main]
+  # Manual re-dispatch (e.g. when a push-triggered run stays queued on a
+  # runner outage / incident): Actions > CI > Run workflow.
+  workflow_dispatch:
 
 env:
   NEXTFLOW_VER: '26.10.5'
