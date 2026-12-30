@@ -107,7 +107,7 @@ jobs:
           ls synth_data/
 
       # Annotated run: exercises the DRM matching path (annotation TSV is read,
-      # DRM MultiQC table written, mutations CSV gets the annotated columns).
+      # all-mutations MultiQC table written, mutations CSV gets the annotated columns).
       - name: run pipeline (manifest mode, --annotate)
         id: run_manifest
         run: |

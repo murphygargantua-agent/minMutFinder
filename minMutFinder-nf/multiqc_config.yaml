@@ -24,13 +24,13 @@ custom_data:
         plot_type: table
         pconfig:
             title: QC Metrics
-    minmutfinder_drms:
-        id: minmutfinder_drms
-        section_name: Drug-resistance mutations (DRMs)
-        description: Resistance mutations matched to the annotation table (--annotate)
+    minmutfinder_mutations:
+        id: minmutfinder_mutations
+        section_name: Mutations
+        description: All mutations found, with drug-resistance annotation status (--annotate)
         plot_type: table
         pconfig:
-            title: Drug-resistance mutations
+            title: Mutations
     minmutfinder_coverage:
         id: minmutfinder_coverage
         section_name: Target coverage (per CDS)

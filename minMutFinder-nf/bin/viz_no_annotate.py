@@ -22,6 +22,7 @@ import pandas as pd
 import sys
 from visualizer import visualizer
 from seq_reader import seq_reader
+from mutations_mqc import write_mutations_mqc
 
 _MUT_COLS = ["SampleID", "Gene", "Mutation_type", "Aa_change",
              "Type_of_aa_change", "Nt_mutation", "Mutation_frequency"]
@@ -93,6 +94,16 @@ else:
 
 if syn_muts == 'no':
     df_muts_ALL = df_muts_ALL[df_muts_ALL.Mutation_type != "NO_MUTATION"]
+
+# MultiQC custom-content table of ALL mutations found. Without --annotate
+# nothing is drug-resistance annotated, so every row is Annotated=no — but the
+# table must still exist, otherwise MultiQC shows no Mutations section at all.
+_noannot_df = df_muts_ALL.copy()
+_noannot_df['Annotated'] = 'no'
+_noannot_df['Annotated_mutation'] = (_noannot_df['Aa_change']
+                                     if 'Aa_change' in _noannot_df.columns
+                                     else '')
+write_mutations_mqc(QC_DIR, SAMPLE, _noannot_df)
 
 # visualizer(df_depth_check, df_depth, qc_metrics_file, df_muts_ALL, PLOTS, PROT_REF.keys(), annotate_df)
 visualizer(df_depth_check, qc_metrics_file, df_muts_ALL, PLOTS, MUTATIONS, names_list, annotate_df, SAMPLE, syn_muts, lengths_df)

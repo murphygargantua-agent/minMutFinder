@@ -18,11 +18,11 @@
 # Copyright (C) 2024 Respiratory Viruses Unit, Microbiology Department, Vall d’Hebron Hospital Universitari, Vall d’Hebron Institut de Recerca (VHIR), Vall d’Hebron Barcelona Hospital Campus, Passeig Vall d’Hebron 119-129, 08035 Barcelona, Spain
 
 import os
-import csv
 import pandas as pd
 import sys
 from visualizer import visualizer
 from seq_reader import seq_reader
+from mutations_mqc import write_mutations_mqc
 
 _MUT_COLS = ["SampleID", "Gene", "Mutation_type", "Aa_change",
              "Type_of_aa_change", "Nt_mutation", "Mutation_frequency"]
@@ -180,38 +180,38 @@ print('Resistant mutations found:')
 print(resistant_df)
 
 # ---------------------------------------------------------------------------
-# MultiQC custom-content table of annotated (drug-resistance) mutations.
-# `runMultiQC` picks up every *_mqc.csv found under the sample dirs and merges
-# files that share the same `id` into one section. MultiQC table rows are keyed
-# by the first column, so the row label combines sample + gene + mutation to
-# keep it unique (duplicate labels are collapsed by MultiQC).
+# MultiQC custom-content table of ALL mutations found, with their annotation
+# status (Annotated yes/no). `runMultiQC` picks up every *_mqc.csv found under
+# the sample dirs and merges files that share the same `id` into one section.
+# MultiQC table rows are keyed by the first column, so the row label combines
+# sample + gene + mutation + nt change to keep it unique (duplicate labels are
+# collapsed by MultiQC). The old DRM-only table vanished when nothing matched;
+# this one always lists every mutation.
 # ---------------------------------------------------------------------------
-_drms_mqc = QC_DIR + '/' + SAMPLE + '_drms_mqc.csv'
-if len(resistant_df) > 0 and 'Aa_change' in resistant_df.columns:
-    _drms = resistant_df.drop_duplicates(subset=['Gene', 'Aa_change']).copy()
+annotated_df = df_muts_ALL.copy()
+annotated_df['Annotated'] = 'no'
+annotated_df['Annotated_mutation'] = (annotated_df['Aa_change']
+                                      if 'Aa_change' in annotated_df.columns
+                                      else '')
+if len(resistant_df) > 0 and 'Gene' in resistant_df.columns \
+        and 'Aa_change' in resistant_df.columns:
+    for _, r_row in resistant_df.iterrows():
+        # Match on the (Gene, Aa_change) PAIR — Aa_change alone would mark the
+        # same amino-acid change in other genes. resistant_df rows are copies
+        # of df_muts_ALL rows, so their Gene values are identical strings.
+        pair_mask = ((annotated_df['Gene'].astype(str) == str(r_row['Gene'])) &
+                     (annotated_df['Aa_change'].astype(str).str.strip()
+                      == str(r_row['Aa_change']).strip()))
+        if not pair_mask.any():
+            continue
+        resistant_mutation = r_row.get('Resistant_mutation', '')
+        if resistant_mutation is None or str(resistant_mutation).strip() == '' \
+                or str(resistant_mutation) == 'nan':
+            resistant_mutation = r_row['Aa_change']
+        annotated_df.loc[pair_mask, 'Annotated'] = 'yes'
+        annotated_df.loc[pair_mask, 'Annotated_mutation'] = str(resistant_mutation)
 
-    def _san(v):
-        # MultiQC parses custom-content CSVs with a plain comma split (quoted fields
-        # break its column count check), so strip commas/newlines from values.
-        return str(v).replace(',', ';').replace('\n', ' ').replace('\r', ' ')
-
-    with open(_drms_mqc, 'w', newline='') as fh:
-        fh.write('# id: minmutfinder_drms\n')
-        fh.write('# plot_type: table\n')
-        fh.write('# section_name: Drug-resistance mutations (DRMs)\n')
-        fh.write('# description: Resistance mutations matched to the annotation table\n')
-        w = csv.writer(fh, lineterminator='\n')
-        w.writerow(['Sample | Gene | Mutation', 'Gene', 'Aa_change', 'Nt_mutation',
-                    'Mutation_frequency', 'Mutation_type', 'Type_of_aa_change',
-                    'Annotated_mutation'])
-        for _, r in _drms.iterrows():
-            w.writerow([_san('%s | %s | %s' % (SAMPLE, r['Gene'], r['Aa_change'])),
-                        _san(r['Gene']), _san(r['Aa_change']), _san(r['Nt_mutation']),
-                        _san(r['Mutation_frequency']), _san(r['Mutation_type']),
-                        _san(r['Type_of_aa_change']), _san(r.get('Resistant_mutation', ''))])
-elif os.path.isfile(_drms_mqc):
-    # Leave no stale table behind when a sample has no DRMs.
-    os.remove(_drms_mqc)
+write_mutations_mqc(QC_DIR, SAMPLE, annotated_df)
 
 # PLOTS
 # visualizer(df_depth_check, df_depth, qc_metrics_file, df_muts_ALL, PLOTS, PROT_REF.keys(), resistant_df)

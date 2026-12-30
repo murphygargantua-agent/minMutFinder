@@ -3,8 +3,8 @@
 
 Usage: verify_outputs.py [--annotate] <run_dir1> <run_dir2> ...
 
---annotate: the run was executed with --annotate <tsv>; adds DRM-specific checks
-            (annotated mutations CSV schema, DRM table in the MultiQC report).
+--annotate: the run was executed with --annotate <tsv>; adds annotation-specific checks
+            (annotated mutations CSV schema, all-mutations table in the MultiQC report).
 
 Checks (regression tests):
   1. every sample produced a fastq/ dir with real QC reads
@@ -19,7 +19,8 @@ Checks (regression tests):
   6. the MultiQC report exists and carries the coverage sections (per-CDS depth
      profile line graphs + breadth/depth heatmaps) and the QC/coverage tables
   7. (--annotate) the mutations CSV has the annotated columns and the report
-     carries a DRM table
+     carries the all-mutations table (minmutfinder_mutations), including at
+     least one Annotated=yes row
 """
 
 import csv
@@ -146,7 +147,7 @@ def check_run(run_dir, annotate=False):
         if anchor not in html:
             problems.append(f'multiqc report: missing section {anchor}')
 
-    # 7. --annotate: annotated mutations CSV + DRM table in the report
+    # 7. --annotate: annotated mutations CSV + all-mutations table in the report
     if annotate:
         for s in samples:
             muts = run_dir / s / 'mutations' / f'{s}_mutations.csv'
@@ -157,15 +158,20 @@ def check_run(run_dir, annotate=False):
                     problems.append(f'{s}: mutations CSV missing Annotated column')
             else:
                 problems.append(f'{s}: missing mutations CSV')
-        drm = dd / 'multiqc_minmutfinder_drms.txt'
-        if not drm.exists():
-            problems.append('multiqc report: missing DRM table (minmutfinder_drms)')
+        mut_table = dd / 'multiqc_minmutfinder_mutations.txt'
+        if not mut_table.exists():
+            problems.append('multiqc report: missing mutations table (minmutfinder_mutations)')
         else:
-            drm_lines = [l for l in drm.read_text(errors='ignore').splitlines() if l.strip()]
-            if len(drm_lines) < 2:
-                problems.append('multiqc report: DRM table has no data rows')
-        if 'minmutfinder_drms' not in html:
-            problems.append('multiqc report: missing DRM section anchor')
+            with open(mut_table, newline='') as fh:
+                rows = list(csv.DictReader(fh, delimiter='\t'))
+            if not rows:
+                problems.append('multiqc report: mutations table has no data rows')
+            elif 'Annotated' not in rows[0]:
+                problems.append('multiqc report: mutations table missing Annotated column')
+            elif not any(r.get('Annotated') == 'yes' for r in rows):
+                problems.append('multiqc report: mutations table has no Annotated=yes row (--annotate)')
+        if 'minmutfinder_mutations' not in html:
+            problems.append('multiqc report: missing mutations section anchor')
 
     return problems
 

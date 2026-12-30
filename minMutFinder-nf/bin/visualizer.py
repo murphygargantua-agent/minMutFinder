@@ -160,11 +160,24 @@ def visualizer(tsv_check, csv, csv_muts, outd_p, outd_csv, genes, annotate, SAMP
 
         c = 1
 
-        for i in annot_m.Aa_change:
-            muts.loc[muts.Aa_change == i, 'Annotated'] = 'yes'
-            muts.loc[muts.Aa_change == i, 'Annotated_mutation'] = annot_m.loc[annot_m.Aa_change == i, 'Annotated_mutation'].values[0]
-            muts.loc[muts.Aa_change == i, 'ColorCode'] = '#fe0000'
-            muts.loc[muts.Aa_change == i, 'Type'] = 'Annotated Mutation'
+        # Mark annotated rows by the (Gene, Aa_change) PAIR: Aa_change alone
+        # would flag the same amino-acid change in a different gene. Taking the
+        # value straight from the iterated row removes the old .values[0]
+        # lookup, which raised IndexError when no annot_m row matched.
+        for _, annot_row in annot_m.iterrows():
+            pair_mask = ((muts['Gene'].astype(str) == str(annot_row['Gene'])) &
+                         (muts['Aa_change'].astype(str).str.strip()
+                          == str(annot_row['Aa_change']).strip()))
+            if not pair_mask.any():
+                continue
+            muts.loc[pair_mask, 'Annotated'] = 'yes'
+            annot_value = annot_row['Annotated_mutation']
+            if annot_value is None or str(annot_value).strip() == '' \
+                    or str(annot_value) == 'nan':
+                annot_value = annot_row['Aa_change']
+            muts.loc[pair_mask, 'Annotated_mutation'] = str(annot_value)
+            muts.loc[pair_mask, 'ColorCode'] = '#fe0000'
+            muts.loc[pair_mask, 'Type'] = 'Annotated Mutation'
 
         muts['TextData'] = muts["Type"] + " = " + muts['Annotated_mutation']
         muts['CustomData'] = "Freq = " + round(muts["Mutation_frequency"], 3).astype(str)
