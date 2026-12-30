@@ -63,11 +63,79 @@ def _normalise_muts(df):
     return df
 
 
+def _parse_extra_columns(arg):
+    """`--annotate-columns` value -> ordered, deduped list of column names.
+
+    Comma-separated (e.g. `short_name_antiviral,EC50_fold_increase`); entries are
+    stripped and empties dropped, so an absent/empty flag yields [] and the script
+    behaves exactly as without the flag.
+    """
+    cols = []
+    seen = set()
+    for c in arg.split(','):
+        c = c.strip()
+        if c and c not in seen:
+            seen.add(c)
+            cols.append(c)
+    return cols
+
+
+def _validate_extra_columns(extra_columns, available):
+    """Fail fast when a requested column cannot be carried to the MultiQC table."""
+    problems = []
+    for c in extra_columns:
+        if c in ('name', 'mutation'):
+            problems.append("column '%s' is reserved (key column of the annotate TSV)" % c)
+        elif c not in available:
+            problems.append("column '%s' not found in the annotate TSV" % c)
+    if problems:
+        sys.exit("ERROR: invalid --annotate-columns: " + "; ".join(problems) +
+                 ". Available TSV columns: " + ", ".join(str(c) for c in available))
+
+
+def _build_extras_map(annotate_tsv_path, extra_columns):
+    """(gene_key, mutation) -> {column: [distinct non-empty values, TSV order]}.
+
+    The TSV is re-read with `dtype=str` so values keep their literal text ('3'
+    does not become '3.0'); missing cells come back as NaN and are skipped.
+
+    Single-mutation rows aggregate across ALL TSV rows matching the same
+    (gene, mutation) pair: CHARMD-style files list one row per mutation x drug,
+    so e.g. UL54 D301N appears once per drug and the MultiQC cell becomes
+    'GCV; CDV; FOS'. Combined 'A+B' rows take their extra values from the
+    combined row itself only (the row whose mutation string is 'A+B'), keyed by
+    each part (gene, part) — simpler and deterministic; if a part also appears
+    as a standalone row, its distinct values merge in TSV order.
+    """
+    txt = pd.read_csv(annotate_tsv_path, sep='\t', dtype=str)
+    extras_map = {}
+    for index in txt.index:
+        muts = txt['mutation'].iloc[index]
+        if pd.isna(muts):
+            continue
+        gene = _gene_key(txt['name'].iloc[index])
+        parts = [p.strip() for p in str(muts).split('+') if p.strip()]
+        for part in parts:
+            slot = extras_map.setdefault((gene, part),
+                                         {c: [] for c in extra_columns})
+            for c in extra_columns:
+                v = txt[c].iloc[index]
+                if pd.isna(v):
+                    continue
+                v = str(v).strip()
+                if v and v not in slot[c]:
+                    slot[c].append(v)
+    return extras_map
+
+
+annotate_columns_arg = ''
 for i in range(len(sys.argv)):
     if sys.argv[i] == '--out-dir':
         out_dir = sys.argv[i + 1]
     elif sys.argv[i] == '--annotate':
         r_file = sys.argv[i + 1]
+    elif sys.argv[i] == '--annotate-columns':
+        annotate_columns_arg = sys.argv[i + 1]
     elif sys.argv[i] == '--ref-seq':
         ref_seq = sys.argv[i + 1]
     elif sys.argv[i] == '--prot-names':
@@ -120,6 +188,15 @@ if syn_muts == 'no':
 
 
 annotate = pd.read_csv(r_file, sep='\t')
+
+# --- Extra MultiQC columns (--annotate-columns): parse + validate against the
+# TSV header before anything else touches the table; fail fast with the list of
+# available columns so a typo is reported clearly.
+extra_columns = _parse_extra_columns(annotate_columns_arg)
+if extra_columns:
+    _validate_extra_columns(extra_columns, list(annotate.columns))
+extras_map = _build_extras_map(r_file, extra_columns) if extra_columns else {}
+
 resistant_df = pd.DataFrame()
 resistant_df['Resistant'] = ''
 resistant_df['Resistant_mutation'] = ''
@@ -193,6 +270,11 @@ annotated_df['Annotated'] = 'no'
 annotated_df['Annotated_mutation'] = (annotated_df['Aa_change']
                                       if 'Aa_change' in annotated_df.columns
                                       else '')
+if extra_columns:
+    # MultiQC-only columns: unmatched rows stay '' ; matched rows get the
+    # aggregated values below. visualizer.py / the per-sample CSV never see them.
+    for c in extra_columns:
+        annotated_df[c] = ''
 if len(resistant_df) > 0 and 'Gene' in resistant_df.columns \
         and 'Aa_change' in resistant_df.columns:
     for _, r_row in resistant_df.iterrows():
@@ -210,8 +292,13 @@ if len(resistant_df) > 0 and 'Gene' in resistant_df.columns \
             resistant_mutation = r_row['Aa_change']
         annotated_df.loc[pair_mask, 'Annotated'] = 'yes'
         annotated_df.loc[pair_mask, 'Annotated_mutation'] = str(resistant_mutation)
+        if extra_columns:
+            _extras = extras_map.get((_gene_key(r_row['Gene']),
+                                      str(r_row['Aa_change']).strip()), {})
+            for c in extra_columns:
+                annotated_df.loc[pair_mask, c] = '; '.join(_extras.get(c, []))
 
-write_mutations_mqc(QC_DIR, SAMPLE, annotated_df)
+write_mutations_mqc(QC_DIR, SAMPLE, annotated_df, extra_columns)
 
 # PLOTS
 # visualizer(df_depth_check, df_depth, qc_metrics_file, df_muts_ALL, PLOTS, PROT_REF.keys(), resistant_df)

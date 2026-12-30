@@ -16,7 +16,11 @@ Covers the all-mutations MultiQC table (replacing the old DRM-only table):
   * an empty (header-only) mutations CSV writes no _mutations_mqc.csv —
     MultiQC fails to parse a header-only custom-content CSV;
   * viz_no_annotate.py (no --annotate) writes the same table with
-    Annotated=no on every row.
+    Annotated=no on every row;
+  * --annotate-columns appends selected TSV columns to the mutations table,
+    aggregating duplicate (gene, mutation) TSV rows ('GCV; CDV'); unmatched
+    mutations get empty extra cells; an unknown requested column exits
+    non-zero; without the flag the header stays exactly 9 columns.
 """
 
 import csv
@@ -34,7 +38,13 @@ MUT_HEADER = ("SampleID,Gene,Mutation_type,Aa_change,Type_of_aa_change,"
 MUT_ROW = 'S1,UL27,MUTATION,T228R,"No_Change, stayed Hydrophobic",C683G,0.5\n'
 
 
-def _fixture(tmp, annotate_rows, mut_row=MUT_ROW):
+def _fixture(tmp, annotate_rows, mut_row=MUT_ROW, extra_columns=None):
+    """Build the sample dir + annotate TSV.
+
+    annotate_rows: (name, mutation) tuples, or (name, mutation, {col: value})
+    when the TSV must carry extra columns. `extra_columns` (optional) forces
+    the TSV header; otherwise the header is derived from the row dicts.
+    """
     ref = os.path.join(tmp, "ref.fasta")
     with open(ref, "w") as fh:
         fh.write(">UL27\n" + "ATG" * 40 + "\n")
@@ -47,20 +57,31 @@ def _fixture(tmp, annotate_rows, mut_row=MUT_ROW):
         fh.write("sample,test,score\nS1,reads_total,100\n")
     with open(os.path.join(out_dir, "mutations", "S1_mutations.csv"), "w") as fh:
         fh.write(MUT_HEADER + mut_row)
+    cols = list(extra_columns) if extra_columns else []
+    if not cols:
+        for row in annotate_rows:
+            if len(row) > 2:
+                for k in row[2]:
+                    if k not in cols:
+                        cols.append(k)
     annotate = os.path.join(tmp, "annotate.tsv")
     with open(annotate, "w") as fh:
-        fh.write("name\tmutation\n")
-        for name, mut in annotate_rows:
-            fh.write("%s\t%s\n" % (name, mut))
+        fh.write("\t".join(["name", "mutation"] + cols) + "\n")
+        for row in annotate_rows:
+            name, mut = row[0], row[1]
+            extras = row[2] if len(row) > 2 else {}
+            fh.write("\t".join([name, mut] +
+                               [str(extras.get(c, "")) for c in cols]) + "\n")
     return out_dir, ref, annotate
 
 
-def _run(out_dir, ref, annotate):
-    return subprocess.run(
-        [sys.executable, SCRIPT, "--out-dir", out_dir, "--ref-seq", ref,
-         "--prot-names", os.path.join(out_dir, "assembly", "prot_names.txt"),
-         "--syn-muts", "no", "--annotate", annotate],
-        capture_output=True, text=True)
+def _run(out_dir, ref, annotate, extra_columns=None):
+    cmd = [sys.executable, SCRIPT, "--out-dir", out_dir, "--ref-seq", ref,
+           "--prot-names", os.path.join(out_dir, "assembly", "prot_names.txt"),
+           "--syn-muts", "no", "--annotate", annotate]
+    if extra_columns is not None:
+        cmd += ["--annotate-columns", ",".join(extra_columns)]
+    return subprocess.run(cmd, capture_output=True, text=True)
 
 
 def _run_no_annotate(out_dir, ref):
@@ -95,6 +116,8 @@ def test_drm_table_and_annotated_columns():
         assert any("id: minmutfinder_mutations" in l for l in comments), comments
         assert any("section_name: Mutations" in l for l in comments), comments
         assert header.split(",")[0] == "Sample | Gene | Mutation | Nt", header
+        # Without --annotate-columns the header is exactly the base 9 columns.
+        assert len(header.split(",")) == 9, header
         assert len(data) == 1, data
         fields = data[0].split(",")
         assert len(fields) == 9, fields  # no commas leaking into values
@@ -246,6 +269,105 @@ def test_viz_no_annotate_writes_mutations_table():
         shutil.rmtree(tmp)
 
 
+def test_annotate_columns_appended_and_aggregated():
+    """--annotate-columns appends TSV columns, aggregating duplicate rows."""
+    tmp = tempfile.mkdtemp(prefix="mm_annot_cols_")
+    try:
+        extra = ["short_name_antiviral", "EC50_fold_increase"]
+        rows = [("UL27", "T228R",
+                 {"short_name_antiviral": "GCV", "EC50_fold_increase": "3.5"}),
+                ("UL27", "T228R",
+                 {"short_name_antiviral": "CDV", "EC50_fold_increase": "2.1"})]
+        out_dir, ref, annotate = _fixture(tmp, rows, extra_columns=extra)
+        p = _run(out_dir, ref, annotate, extra_columns=extra)
+        assert p.returncode == 0, p.stdout + p.stderr
+
+        mqc_csv = os.path.join(out_dir, "qc", "S1_mutations_mqc.csv")
+        assert os.path.isfile(mqc_csv), "mutations table not written"
+        _, header, data = _mqc_rows(mqc_csv)
+        h = header.split(",")
+        assert len(h) == 11, h
+        assert h[-2:] == extra, h  # base 9 + extras in requested order
+        assert len(data) == 1, data
+        fields = data[0].split(",")
+        assert len(fields) == 11, fields
+        assert fields[7] == "yes", fields  # Annotated
+        assert fields[9] == "GCV; CDV", fields  # aggregated in TSV order
+        assert fields[10] == "3.5; 2.1", fields
+
+        # The per-sample CSV schema must NOT change (extras are MultiQC-only).
+        muts = os.path.join(out_dir, "mutations", "S1_mutations.csv")
+        with open(muts, newline="") as fh:
+            mrows = list(csv.reader(fh))
+        assert len(mrows[0]) == 10, mrows[0]
+        assert "short_name_antiviral" not in mrows[0], mrows[0]
+        print("PASS: --annotate-columns appends columns and aggregates duplicate TSV rows")
+    finally:
+        shutil.rmtree(tmp)
+
+
+def test_annotate_columns_unmatched_mutation_empty_cells():
+    """A sample mutation absent from the TSV gets empty extra cells, Annotated=no."""
+    tmp = tempfile.mkdtemp(prefix="mm_annot_cols_nomatch_")
+    try:
+        extra = ["short_name_antiviral"]
+        rows = [("UL27", "T228R", {"short_name_antiviral": "GCV"})]
+        second = "S1,UL54,MUTATION,D301N,No_Change,C1000T,0.9\n"
+        out_dir, ref, annotate = _fixture(tmp, rows, mut_row=MUT_ROW + second,
+                                           extra_columns=extra)
+        p = _run(out_dir, ref, annotate, extra_columns=extra)
+        assert p.returncode == 0, p.stdout + p.stderr
+
+        mqc_csv = os.path.join(out_dir, "qc", "S1_mutations_mqc.csv")
+        _, header, data = _mqc_rows(mqc_csv)
+        assert len(header.split(",")) == 10, header  # 9 base + 1 extra
+        assert len(data) == 2, data
+        by_gene = {}
+        for line in data:
+            f = line.split(",")
+            assert len(f) == 10, f
+            by_gene[f[1]] = f
+        matched = by_gene["UL27"]
+        assert matched[7] == "yes" and matched[9] == "GCV", matched
+        unmatched = by_gene["UL54"]
+        assert unmatched[7] == "no", unmatched
+        assert unmatched[8] == "D301N", unmatched  # Annotated_mutation = aa
+        assert unmatched[9] == "", unmatched  # empty extra cell
+        print("PASS: unmatched mutation gets empty extra cells and Annotated=no")
+    finally:
+        shutil.rmtree(tmp)
+
+
+def test_annotate_columns_unknown_column_fails():
+    """Requesting a column the TSV lacks must exit non-zero with a clear error."""
+    tmp = tempfile.mkdtemp(prefix="mm_annot_cols_bad_")
+    try:
+        rows = [("UL27", "T228R", {"short_name_antiviral": "GCV"})]
+        out_dir, ref, annotate = _fixture(tmp, rows)  # header from the row dict
+        p = _run(out_dir, ref, annotate, extra_columns=["not_a_column"])
+        assert p.returncode != 0, "unknown --annotate-columns must fail"
+        combined = p.stdout + p.stderr
+        assert "not_a_column" in combined, combined
+        assert "Available TSV columns" in combined, combined
+        print("PASS: unknown --annotate-columns column exits non-zero listing available columns")
+    finally:
+        shutil.rmtree(tmp)
+
+
+def test_annotate_columns_reserved_column_fails():
+    """'name'/'mutation' are reserved key columns and must be rejected."""
+    tmp = tempfile.mkdtemp(prefix="mm_annot_cols_reserved_")
+    try:
+        rows = [("UL27", "T228R", {"short_name_antiviral": "GCV"})]
+        out_dir, ref, annotate = _fixture(tmp, rows)
+        p = _run(out_dir, ref, annotate, extra_columns=["name"])
+        assert p.returncode != 0, "reserved column 'name' must be rejected"
+        assert "reserved" in (p.stdout + p.stderr), p.stdout + p.stderr
+        print("PASS: reserved key column rejected")
+    finally:
+        shutil.rmtree(tmp)
+
+
 if __name__ == "__main__":
     test_drm_table_and_annotated_columns()
     test_no_drm_match_still_shows_mutations()
@@ -253,4 +375,8 @@ if __name__ == "__main__":
     test_combined_annotation_requires_all_parts()
     test_header_only_mutations_csv_writes_no_table()
     test_viz_no_annotate_writes_mutations_table()
+    test_annotate_columns_appended_and_aggregated()
+    test_annotate_columns_unmatched_mutation_empty_cells()
+    test_annotate_columns_unknown_column_fails()
+    test_annotate_columns_reserved_column_fails()
     print("all annotate_and_viz tests passed")

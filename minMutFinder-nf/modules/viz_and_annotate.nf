@@ -71,7 +71,7 @@ process annotateAndViz {
     // (Nextflow's `file` qualifier writes String values to a file; `path` resolves them).
     input:
     tuple val(sample), val(out_dir), path(ref_seq), path(sam), path(muts),
-          path(annotate)
+          path(annotate), val(annotate_columns)
 
     output:
     tuple val(sample), val(out_dir), path(ref_seq), path(sam), path(muts)
@@ -79,7 +79,7 @@ process annotateAndViz {
     script:
     """
     export PYTHONPATH=;
-    python3 $projectDir/bin/annotate_and_viz.py --out-dir ${out_dir} --annotate ${annotate} --ref-seq ${ref_seq} --prot-names ${out_dir}/assembly/prot_names.txt --syn-muts ${params.syn_muts}
+    python3 $projectDir/bin/annotate_and_viz.py --out-dir ${out_dir} --annotate ${annotate} --annotate-columns "${annotate_columns}" --ref-seq ${ref_seq} --prot-names ${out_dir}/assembly/prot_names.txt --syn-muts ${params.syn_muts}
     """
 }
 

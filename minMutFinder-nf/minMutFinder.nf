@@ -251,11 +251,11 @@ Beginning of analysis:
     def t9 = protein_analysis(t8)
     def t10 = wait_for_out_muts(t9)
 
-    // Visualization / annotation. The annotate path is appended to the tuple only
-    // for the annotate branch.
+    // Visualization / annotation. The annotate path and the requested extra
+    // MultiQC columns are appended to the tuple only for the annotate branch.
     def t11
     if ( annotate ) {
-        t11 = annotateAndViz(t10.map { t -> t + [annotate] })
+        t11 = annotateAndViz(t10.map { t -> t + [annotate, params.annotate_columns] })
     } else {
         t11 = visualize_no_annotate(t10)
     }
@@ -297,7 +297,9 @@ Beginning of analysis:
 
     // The annotate flag is passed too so the report is re-run when --annotate
     // changes (annotate_and_viz.py writes the DRM table that MultiQC renders).
-    def annotate_flag = annotate ? annotate : 'no'
+    // The columns string rides along: the *_mutations_mqc.csv is read by path
+    // (not hashed), so changing only --annotate_columns must also bust this cache.
+    def annotate_flag = annotate ? "${annotate}|${params.annotate_columns}" : 'no'
     if (all_dirs) {
         runMultiQC(all_dirs, out_path, annotate_flag, all_muts, all_qc, cov_tables)
     }

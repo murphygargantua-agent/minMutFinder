@@ -63,13 +63,18 @@ def _san(value):
     return str(value).replace(',', ';').replace('\n', ' ').replace('\r', ' ')
 
 
-def write_mutations_mqc(qc_dir, sample, df):
+def write_mutations_mqc(qc_dir, sample, df, extra_columns=None):
     """Write qc_dir/<sample>_mutations_mqc.csv from `df` (all mutations found).
 
     `df` columns: SampleID, Gene, Mutation_type, Aa_change, Type_of_aa_change,
     Nt_mutation, Mutation_frequency, Annotated, Annotated_mutation. Missing
     Annotated/Annotated_mutation columns default to 'no' / the Aa_change.
     Nothing is written (and a stale file is removed) when `df` is empty.
+
+    `extra_columns` (optional, e.g. from --annotate-columns): column names
+    appended to the 9-column header in the requested order, each row taking
+    `_san(df[col])` ('' when the column is missing/empty). With extra_columns
+    None/empty the output is byte-identical to the base 9-column table.
     """
     path = os.path.join(qc_dir, sample + '_mutations_mqc.csv')
 
@@ -91,6 +96,8 @@ def write_mutations_mqc(qc_dir, sample, df):
     if len(dedupe) == 3:
         df = df.drop_duplicates(subset=dedupe)
 
+    extra = [str(c) for c in extra_columns] if extra_columns else []
+
     tmp = path + '.new'
     with open(tmp, 'w', newline='') as fh:
         fh.write('# id: minmutfinder_mutations\n')
@@ -98,7 +105,7 @@ def write_mutations_mqc(qc_dir, sample, df):
         fh.write('# section_name: Mutations\n')
         fh.write('# description: All mutations found, with drug-resistance annotation status\n')
         w = csv.writer(fh, lineterminator='\n')
-        w.writerow(_MQC_HEADER)
+        w.writerow(_MQC_HEADER + extra)
         for _, r in df.iterrows():
             gene = r.get('Gene', '')
             aa = r.get('Aa_change', '')
@@ -106,7 +113,7 @@ def write_mutations_mqc(qc_dir, sample, df):
             annotated_mutation = r.get('Annotated_mutation', aa)
             if annotated_mutation is None:
                 annotated_mutation = aa
-            w.writerow([
+            row = [
                 _san('%s | %s | %s | %s' % (sample, gene, aa, nt)),
                 _san(gene),
                 _san(aa),
@@ -116,7 +123,11 @@ def write_mutations_mqc(qc_dir, sample, df):
                 _san(r.get('Type_of_aa_change', '')),
                 _san(r.get('Annotated', 'no')),
                 _san(annotated_mutation),
-            ])
+            ]
+            for c in extra:
+                v = r.get(c, '')
+                row.append(_san('' if v is None else v))
+            w.writerow(row)
 
     # Only replace the file when its content actually changes: Nextflow hashes
     # file inputs including mtime, and rewriting identical bytes would bust
