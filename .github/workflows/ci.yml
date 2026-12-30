@@ -248,7 +248,7 @@ jobs:
           import re
           nf = open('minMutFinder-nf/nextflow.config', encoding='utf-8').read()
           block = re.search(r"(?ms)^manifest\s*\{.*?\n\}", nf).group(0)
-          nf_version = re.search(r"^version\s*=\s*'([^']+)'", block, re.M).group(1)
+          nf_version = re.search(r"^\s*version\s*=\s*'([^']+)'", block, re.M).group(1)
           cff = open('CITATION.cff', encoding='utf-8').read()
           cff_version = re.search(r"^version:\s*(\S+)", cff, re.M).group(1)
           assert nf_version == cff_version, (
