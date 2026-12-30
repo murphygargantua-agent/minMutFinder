@@ -30,3 +30,6 @@ minMutFinder-nf/work
 minMutFinder-nf/.nextflow*
 minMutFinder-nf/synth_data
 minMutFinder-nf/bin/__pycache__
+
+# Node release tooling (semantic-release only)
+node_modules/

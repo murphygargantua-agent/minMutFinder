@@ -19,9 +19,9 @@ name: CI
 
 on:
   push:
-    branches: [main, NF26_2]
+    branches: [main, develop, NF26_2]
   pull_request:
-    branches: [main]
+    branches: [main, develop]
   # Manual re-dispatch (e.g. when a push-triggered run stays queued on a
   # runner outage / incident): Actions > CI > Run workflow.
   workflow_dispatch:
@@ -230,3 +230,55 @@ jobs:
           name: multiqc-report-edge-${{ matrix.nf }}
           path: /tmp/nf_edge/multiqc_report/
           retention-days: 30
+
+  # Version surfaces must agree; semantic-release rewrites them together
+  # via scripts/sync-version.py, so a mismatch means a hand-edit slipped in.
+  version-files:
+    name: version files agree
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: assert nextflow.config manifest version == CITATION.cff version
+        run: |
+          python3 - <<'PY'
+          import re
+          nf = open('minMutFinder-nf/nextflow.config', encoding='utf-8').read()
+          block = re.search(r"(?ms)^manifest\s*\{.*?\n\}", nf).group(0)
+          nf_version = re.search(r"^version\s*=\s*'([^']+)'", block, re.M).group(1)
+          cff = open('CITATION.cff', encoding='utf-8').read()
+          cff_version = re.search(r"^version:\s*(\S+)", cff, re.M).group(1)
+          assert nf_version == cff_version, (
+              f"version mismatch: nextflow.config {nf_version} != CITATION.cff {cff_version}")
+          print(f"version files OK: {nf_version}")
+          PY
+
+  # Semantic release: runs only after every CI job passes on main, then
+  # computes the next version from Conventional Commits, syncs the version
+  # files, commits them, tags vX.Y.Z, and publishes a GitHub Release.
+  # No release happens on develop or feature branches.
+  release:
+    needs: [lint, units, e2e-test, edge-cases, version-files]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write          # @semantic-release/github success/fail steps
+      pull-requests: write   # touch PRs linked to the release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0        # semantic-release needs full history + tags
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          # Node 22 (npm 10.x): semantic-release 25 supports ^22.14.
+          node-version: '22'
+      - name: Install release tooling
+        run: npm ci
+      - name: semantic-release
+        run: npx semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

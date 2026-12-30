@@ -373,6 +373,32 @@ This multi-CDS pipeline and multi-sample orchestration were validated end-to-end
 
 ---
 
+## 🌿 Contributing: gitflow + semantic releases
+
+This repo follows a lightweight gitflow:
+
+1. Branch off `develop` (`feature/<name>`, `fix/<name>`, `docs/<name>`, …).
+2. Open a PR into `develop`. CI must pass.
+3. Merge `develop` → `main` (PR). CI runs again, then **semantic-release**
+   computes the next version from the commit messages, syncs
+   `minMutFinder-nf/nextflow.config` + `CITATION.cff`, commits, tags
+   `vX.Y.Z`, and publishes a GitHub Release. No release ever happens from
+   `develop` or a feature branch.
+4. Back-merge `main` → `develop` so the next cycle starts from the release.
+
+**Never force-push** to `main` or `develop` (or any shared branch). If a
+release commit needs adjusting, fix it forward.
+
+Commits must be [Conventional Commits](https://www.conventionalcommits.org/):
+`feat:`, `fix:`, `docs:`, `ci:`, `refactor:`, `test:`, `chore:`, …
+A `feat:` bumps the minor version, a `fix:` bumps the patch, and a
+`BREAKING CHANGE:` footer bumps the major. `chore:`/`docs:`/`ci:` commits
+do not trigger a release on their own. The hand-curated
+[`CHANGELOG.md`](./CHANGELOG.md) carries the design narrative;
+`@semantic-release` generates the GitHub Release notes from the commits.
+
+---
+
 ## 🔏 License
 
 This project, **minMutFinder** (fork), is licensed under the [GNU General Public License v3.0](https://www.gnu.org/licenses/gpl-3.0.html). You are free to use, modify, and distribute this software under the terms of this license. For more details, refer to the [LICENSE](./LICENSE) file.
