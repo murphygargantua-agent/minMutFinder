@@ -18,7 +18,7 @@
 process runMultiQC {
     tag "${sample_dirs}"
 
-    conda 'bioconda::multiqc=1.35 bioconda::fastp=0.24.0 bioconda::samtools=1.13 bioconda::bcftools=1.15'
+    conda 'bioconda::multiqc=1.35 bioconda::fastp=0.24.0 bioconda::samtools=1.13 bioconda::bcftools=1.15 conda-forge::plotly'
 
     input:
     val sample_dirs
@@ -98,12 +98,16 @@ process runMultiQC {
         fi
     done
 
-    # Target coverage visuals as MultiQC custom content: one depth-profile line
-    # graph per covered CDS (one line per sample) plus heatmaps of breadth at 10x
-    # and mean depth per CDS. The per-CDS depth TSVs live inside the sample dirs,
-    # whose absolute paths are in the abs_dirs shell variable.
+    # Target coverage visuals as MultiQC custom content: heatmaps of breadth at
+    # 10x and mean depth per CDS. The per-CDS depth TSVs live inside the sample
+    # dirs, whose absolute paths are in the abs_dirs shell variable.
     mkdir -p coverage_mqc
-    python3 ${projectDir}/bin/coverage_mqc.py --out-dir coverage_mqc \$abs_dirs || echo "WARN: coverage_mqc.py failed - no coverage plots in the report"
+    python3 ${projectDir}/bin/coverage_mqc.py --out-dir coverage_mqc \$abs_dirs || echo "WARN: coverage_mqc.py failed - no coverage heatmaps in the report"
+
+    # Cohort depth profiles as standalone Plotly figures: one per covered CDS,
+    # one line per sample (x = CDS position, y = depth, full resolution).
+    mkdir -p ${out_root}/plots
+    python3 ${projectDir}/bin/depth_profiles.py --out-dir ${out_root}/plots \$abs_dirs || echo "WARN: depth_profiles.py failed - no depth profile figures"
 
     # Run MultiQC, scanning all per-sample output dirs and merging the results
     # into a single report under ${out_root}/multiqc_report.

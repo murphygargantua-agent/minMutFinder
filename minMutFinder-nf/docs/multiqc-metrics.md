@@ -202,7 +202,7 @@ in the sample, i.e. max depth > 0). One row per covered CDS:
 | `Breadth_1x_pct` / `Breadth_10x_pct` / `Breadth_20x_pct` | `100 × count(depth ≥ 1 / 10 / 20) / n`, rounded to 1 dp |
 | `Max_depth` | `max(depth)` |
 
-### 6.3 Cohort heatmaps and profiles — `bin/coverage_mqc.py`
+### 6.3 Cohort heatmaps — `bin/coverage_mqc.py`
 
 Run once over all sample directories by `runMultiQC`
 (`multiqc.nf:105-106`), globbing `assembly/*_depth.tsv`:
@@ -212,11 +212,19 @@ Run once over all sample directories by `runMultiQC`
   rounded to 1 dp. (Breadth is shown only at the 10× threshold.)
 - **Depth heatmap** (`coverage_depth_heatmap_mqc.tsv`): mean depth
   `sum(depth) / n_positions`, rounded to 2 dp. No median.
-- **Depth profiles** (`coverage_profile_<cds>_mqc.tsv`, one file
-  per CDS): the per-position depth series binned into at most 200
-  bins (`binsize = max(1, ceil(length / 200))`); each bin's value
-  is the mean of its positions (rounded to 1 dp), x is the 1-based
-  bin midpoint. Shorter samples are zero-padded.
+
+### 6.4 Cohort depth profiles — `bin/depth_profiles.py`
+
+Run once over all sample directories by `runMultiQC`, writing
+standalone Plotly HTML to `<out>/plots/` (these are not MultiQC
+custom content). One figure per covered CDS,
+`depth_profile_<cds>.html`: a line plot with one line per sample
+directory, **x = CDS position (bp), y = read depth at that
+position**, at full per-position resolution (no binning).
+Distinct colours per sample; clicking a legend entry isolates a
+sample and hovering shows sample, position and depth. This
+replaced the binned MultiQC `linegraph` depth profiles, which
+crammed every sample onto one MultiQC axis.
 
 CDSs are included if their max depth is > 0 in at least one sample;
 a sample × CDS cell with no depth file counts as 0. The per-CDS

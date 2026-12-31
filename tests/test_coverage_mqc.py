@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Unit tests for bin/coverage_mqc.py (MultiQC coverage custom content).
 
-The generated files must follow the MultiQC 1.35 custom-content TSV layouts:
-  * linegraph: first row is ``\\t`` + x values (empty first cell), then one row
-    per sample (``sample\\ty0\\ty1...``).  An x-column + sample-columns table makes
-    MultiQC fail with "could not convert string to float: '<sample>'".
-  * heatmap: header row ``\\t`` + column labels, data rows ``rowlabel\\tv1\\tv2...``.
+coverage_mqc.py now writes ONLY the two heatmaps (breadth at >=10x and mean
+depth); the per-CDS depth profiles moved to depth_profiles.py (Plotly HTML),
+so no coverage_profile_*.tsv linegraph files may be produced here.
+
+The heatmap TSVs must follow the MultiQC 1.35 custom-content heatmap layout:
+header row ``\\t`` + column labels (samples), data rows
+``rowlabel\\tv1\\tv2...`` with numeric cells.
 """
 
 import os
@@ -34,7 +36,7 @@ def _run(out_dir, sample_dirs):
         capture_output=True, text=True)
 
 
-def test_profiles_and_heatmaps():
+def test_heatmaps_only():
     tmp = tempfile.mkdtemp(prefix="mm_covmqc_")
     try:
         # S1: half the CDS at 20x -> 50% breadth at 10x, mean depth 10.0
@@ -46,24 +48,10 @@ def test_profiles_and_heatmaps():
         assert p.returncode == 0, p.stderr
 
         files = sorted(os.listdir(out))
+
+        # depth profiles moved to depth_profiles.py: no linegraph TSVs here
         profiles = [f for f in files if f.startswith("coverage_profile_")]
-        assert profiles == ["coverage_profile_UL54_NC_006273_2_mqc.tsv"], files
-
-        lines = open(os.path.join(out, profiles[0])).read().splitlines()
-        header_comments = [l for l in lines if l.startswith("#")]
-        data = [l for l in lines if not l.startswith("#")]
-        assert any("plot_type: 'linegraph'" in l for l in header_comments), lines[:12]
-        assert any("parent_id: 'minmutfinder_coverage_profiles'" in l for l in header_comments)
-
-        # first data row: empty first cell + x values
-        assert data[0].startswith("\t"), "linegraph header row must have an empty first cell"
-        xs = data[0].split("\t")[1:]
-        assert len(xs) >= 1 and all(x.strip().isdigit() for x in xs), xs[:5]
-
-        # one row per sample
-        rows = {r.split("\t")[0]: r.split("\t")[1:] for r in data[1:]}
-        assert sorted(rows) == ["S1", "S2"], rows.keys()
-        assert len(rows["S1"]) == len(xs) and len(rows["S2"]) == len(xs)
+        assert profiles == [], "coverage_mqc must not write profile TSVs: %s" % profiles
 
         # heatmaps: header + one row per CDS
         for fname, expect_s1, expect_s2 in (
@@ -77,7 +65,7 @@ def test_profiles_and_heatmaps():
             assert hlines[1].startswith(CDS + "\t"), hlines[1]
             v1, v2 = [float(x) for x in hlines[1].split("\t")[1:]]
             assert abs(v1 - expect_s1) < 0.01 and abs(v2 - expect_s2) < 0.01, (fname, v1, v2, expect_s1, expect_s2)
-        print("PASS: coverage_mqc writes linegraph profiles + breadth/depth heatmaps")
+        print("PASS: coverage_mqc writes breadth/depth heatmaps and no profile TSVs")
     finally:
         shutil.rmtree(tmp)
 
@@ -97,6 +85,6 @@ def test_no_coverage_writes_nothing():
 
 
 if __name__ == "__main__":
-    test_profiles_and_heatmaps()
+    test_heatmaps_only()
     test_no_coverage_writes_nothing()
     print("all coverage_mqc tests passed")

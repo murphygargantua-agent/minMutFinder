@@ -16,8 +16,9 @@ Checks (regression tests):
      (reads_total / reads_filt_qc / reads_filt_qc_paired)
   5. per-sample coverage outputs exist: qc/<sample>_coverage_mqc.csv and the
      plots/coverage_tracks.html + plots/read_tiling.html figures
-  6. the MultiQC report exists and carries the coverage sections (per-CDS depth
-     profile line graphs + breadth/depth heatmaps) and the QC/coverage tables
+  6. the MultiQC report exists and carries the coverage heatmaps and the QC/
+     coverage tables, plus the standalone per-CDS Plotly depth profile figures
+     (plots/depth_profile_*.html)
   7. (--annotate) the mutations CSV has the annotated columns and the report
      carries the all-mutations table (minmutfinder_mutations), including at
      least one Annotated=yes row
@@ -139,11 +140,11 @@ def check_run(run_dir, annotate=False):
               'multiqc_minmutfinder_coverage_depth_plot.txt'):
         if not (dd / f).exists():
             problems.append(f'multiqc report: missing data file {f}')
-    profiles = sorted(dd.glob('multiqc_minmutfinder_depth_*_plot.txt'))
+    profiles = sorted(run_dir.glob('plots/depth_profile_*.html'))
     if not profiles:
-        problems.append('multiqc report: no per-CDS depth profile data (minmutfinder_depth_*)')
+        problems.append('no per-CDS depth profile figures (plots/depth_profile_*.html)')
     html = report.read_text(errors='ignore')
-    for anchor in ('minmutfinder_coverage_profiles', 'minmutfinder_coverage_summary'):
+    for anchor in ('minmutfinder_coverage_summary',):
         if anchor not in html:
             problems.append(f'multiqc report: missing section {anchor}')
 
