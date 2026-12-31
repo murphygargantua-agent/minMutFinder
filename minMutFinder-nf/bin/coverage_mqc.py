@@ -1,20 +1,18 @@
 #!/usr/bin/env python3
-"""MultiQC custom-content coverage visuals generated from the per-CDS depth TSVs.
+"""MultiQC custom-content coverage heatmaps generated from the per-CDS depth TSVs.
 
-Reads `<sample_dir>/assembly/<cds>_depth.tsv` (columns ref, pos, depth) for every
+Reads ``<sample_dir>/assembly/<cds>_depth.tsv`` (columns ref, pos, depth) for every
 sample and writes custom-content files that MultiQC renders as plots:
 
-  coverage_profile_<cds>_mqc.tsv  linegraph: mean read depth per ~200-bin profile
-                                  along each covered CDS, one line per sample.
   coverage_breadth_heatmap_mqc.tsv heatmap: % of the CDS covered at >= 10x,
                                   one row per covered CDS, one column per sample.
   coverage_depth_heatmap_mqc.tsv   heatmap: mean read depth per covered CDS x sample.
 
-MultiQC custom-content formats used here (multiqc 1.35):
+Per-CDS depth profiles are no longer written here: depth_profiles.py
+writes one full-resolution Plotly line plot per CDS instead (one line
+per sample, x = CDS position, y = depth).
 
-* linegraph (multi-sample): first column = sample name, the remaining columns are
-  the y values, and the first row has an EMPTY first cell plus the x values
-  (positions). MultiQC turns that into {sample: {x: y}}.
+MultiQC custom-content formats used here (multiqc 1.35):
 * heatmap: first row has an empty first cell plus the column (sample) names, the
   first column of every data row is the row (CDS) label, and the cells are numeric.
 
@@ -22,10 +20,7 @@ Only CDSs with coverage (max depth > 0) in at least one sample are written.
 """
 import argparse
 import glob
-import math
 import os
-
-MAX_BINS = 200
 
 
 def safe_id(name):
@@ -60,50 +55,6 @@ def load(sample_dirs):
             if xs:
                 data.setdefault(cds, {})[sample] = (xs, ys)
     return data
-
-
-def bin_profile(ys, binsize):
-    """Mean depth per bin -> list of floats (rounded)."""
-    sums = {}
-    counts = {}
-    for i, y in enumerate(ys):
-        b = i // binsize
-        sums[b] = sums.get(b, 0) + y
-        counts[b] = counts.get(b, 0) + 1
-    out = []
-    for b in range(max(sums) + 1 if sums else 0):
-        n = counts.get(b, 0)
-        out.append(round(sums.get(b, 0) / n, 1) if n else 0)
-    return out
-
-
-def write_profile(path, cds, profiles, binsize):
-    """profiles: {sample: [depth per bin]} -> linegraph custom content TSV."""
-    sid = "minmutfinder_depth_" + safe_id(cds)
-    samples = sorted(profiles)
-    nbins = max(len(v) for v in profiles.values()) if profiles else 0
-    # x = bin midpoint (1-based positions)
-    xs = [i * binsize + binsize // 2 + 1 for i in range(nbins)]
-    with open(path, "w", newline="\n") as fh:
-        fh.write("# id: '%s'\n" % sid)
-        fh.write("# parent_id: 'minmutfinder_coverage_profiles'\n")
-        fh.write("# parent_name: 'Target coverage profiles'\n")
-        fh.write("# parent_description: 'Read depth along each CDS target (CDS-mapped reads)'\n")
-        fh.write("# section_name: 'Depth profile - %s'\n" % cds.replace("'", ""))
-        fh.write("# description: 'Mean read depth per ~%d bp bin along %s'\n" % (binsize, cds.replace("'", "")))
-        fh.write("# plot_type: 'linegraph'\n")
-        fh.write("# pconfig:\n")
-        fh.write("#     id: '%s_plot'\n" % sid)
-        fh.write("#     title: 'Depth profile - %s'\n" % cds.replace("'", ""))
-        fh.write("#     xlab: 'CDS position (bp)'\n")
-        fh.write("#     ylab: 'Read depth'\n")
-        fh.write("#     ymin: 0\n")
-        fh.write("\t" + "\t".join(str(x) for x in xs) + "\n")
-        for s in samples:
-            vals = profiles[s]
-            vals = vals + [0] * (nbins - len(vals))
-            fh.write(s + "\t" + "\t".join(str(v) for v in vals) + "\n")
-    return sid
 
 
 def write_heatmap(path, sid, title, description, rows):
@@ -143,23 +94,11 @@ def main():
 
     breadth_rows = {}
     depth_rows = {}
-    n_profiles = 0
 
     for cds in covered:
-        per_sample = data[cds]
-        length = max(max(xs) for xs, _ys in per_sample.values())
-        binsize = max(1, math.ceil(length / MAX_BINS))
-        profiles = {}
-        for sample, (_xs, ys) in per_sample.items():
-            profiles[sample] = bin_profile(ys, binsize)
-        write_profile(
-            os.path.join(args.out_dir, "coverage_profile_%s_mqc.tsv" % safe_id(cds)),
-            cds, profiles, binsize)
-        n_profiles += 1
-
         breadth_rows[cds] = {}
         depth_rows[cds] = {}
-        for sample, (_xs, ys) in per_sample.items():
+        for sample, (_xs, ys) in data[cds].items():
             n = len(ys) or 1
             breadth = 100.0 * sum(1 for y in ys if y >= 10) / n
             breadth_rows[cds][sample] = round(breadth, 1)
@@ -178,8 +117,8 @@ def main():
         "Mean read depth over each CDS",
         depth_rows)
 
-    print("coverage_mqc: wrote %d CDS depth profiles + 2 heatmaps to %s"
-          % (n_profiles, args.out_dir))
+    print("coverage_mqc: wrote 2 heatmaps (%d covered CDS) to %s"
+          % (len(covered), args.out_dir))
 
 
 if __name__ == "__main__":
