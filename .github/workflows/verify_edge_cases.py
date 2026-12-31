@@ -87,9 +87,10 @@ def check_run(run_dir):
         problems.append('multiqc report: missing')
     else:
         html = reports[0].read_text(errors='ignore')
-        for anchor in ('minmutfinder_coverage_profiles', 'minmutfinder_coverage_summary'):
-            if anchor not in html:
-                problems.append(f'multiqc report: missing section {anchor}')
+        if 'minmutfinder_coverage_summary' not in html:
+            problems.append('multiqc report: missing section minmutfinder_coverage_summary')
+        if not list(run_dir.glob('plots/depth_profile_*.html')):
+            problems.append('no per-CDS depth profile figures (plots/depth_profile_*.html)')
 
     return problems
 

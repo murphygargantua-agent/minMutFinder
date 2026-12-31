@@ -59,7 +59,7 @@ jobs:
           python-version: '3.12'
       - name: install test dependencies
         run: |
-          pip install pandas numpy plotly biopython
+          pip install pandas numpy plotly biopython pyyaml
       - name: run unit tests
         run: |
           python3 tests/test_by_protein_analysis.py
