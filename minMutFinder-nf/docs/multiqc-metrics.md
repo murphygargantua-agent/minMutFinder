@@ -207,9 +207,14 @@ in the sample, i.e. max depth > 0). One row per covered CDS:
 Run once over all sample directories by `runMultiQC`
 (`multiqc.nf:105-106`), globbing `assembly/*_depth.tsv`:
 
-- **Breadth heatmap** (`coverage_breadth_heatmap_mqc.tsv`): one
-  value per sample × CDS — `100 × count(depth ≥ 10) / n_positions`,
-  rounded to 1 dp. (Breadth is shown only at the 10× threshold.)
+- **Breadth heatmaps** (`coverage_breadth_<N>x_heatmap_mqc.tsv`, one per
+  threshold given with `--breadth_thresholds`, comma-separated
+  positive integers, default `10`): one value per sample × CDS —
+  `100 × count(depth ≥ N) / n_positions`, rounded to 1 dp, for each
+  requested threshold `N` (e.g. `--breadth_thresholds 1,10,20` →
+  files `coverage_breadth_1x_…`, `coverage_breadth_10x_…`,
+  `coverage_breadth_20x_…`, ids `minmutfinder_coverage_breadth_1`,
+  `_10`, `_20`).
 - **Depth heatmap** (`coverage_depth_heatmap_mqc.tsv`): mean depth
   `sum(depth) / n_positions`, rounded to 2 dp. No median.
 

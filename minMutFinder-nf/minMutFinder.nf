@@ -301,6 +301,6 @@ Beginning of analysis:
     // (not hashed), so changing only --annotate_columns must also bust this cache.
     def annotate_flag = annotate ? "${annotate}|${params.annotate_columns}" : 'no'
     if (all_dirs) {
-        runMultiQC(all_dirs, out_path, annotate_flag, all_muts, all_qc, cov_tables)
+        runMultiQC(all_dirs, out_path, annotate_flag, params.breadth_thresholds, all_muts, all_qc, cov_tables)
     }
 }

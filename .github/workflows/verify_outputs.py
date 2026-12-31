@@ -136,10 +136,14 @@ def check_run(run_dir, annotate=False):
         return problems
     dd = data_dirs[0]
     for f in ('multiqc_minmutfinder_qc.txt', 'multiqc_minmutfinder_coverage.txt',
-              'multiqc_minmutfinder_coverage_breadth_plot.txt',
               'multiqc_minmutfinder_coverage_depth_plot.txt'):
         if not (dd / f).exists():
             problems.append(f'multiqc report: missing data file {f}')
+    # One breadth heatmap per --breadth_thresholds value (default 10); require
+    # at least one of the per-threshold plot data files.
+    breadth_plots = sorted(dd.glob('multiqc_minmutfinder_coverage_breadth_*_plot.txt'))
+    if not breadth_plots:
+        problems.append('multiqc report: missing data file multiqc_minmutfinder_coverage_breadth_*_plot.txt')
     profiles = sorted(run_dir.glob('plots/depth_profile_*.html'))
     if not profiles:
         problems.append('no per-CDS depth profile figures (plots/depth_profile_*.html)')

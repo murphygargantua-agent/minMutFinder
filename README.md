@@ -360,6 +360,7 @@ This multi-CDS pipeline and multi-sample orchestration were validated end-to-end
 - `--r2`: Path and filename of the reverse FASTQ compressed file. Accepts relative or absolute paths.
 - `--annotate`: Path and filename of the TSV file containing the annotated mutations (3). Accepts relative or absolute paths.
 - `--annotate_columns`: Comma-separated column names from the `--annotate` TSV (e.g. `short_name_antiviral,EC50_fold_increase`) to append to the MultiQC mutations table. Only meaningful together with `--annotate`; duplicate TSV rows for the same mutation are aggregated with `; ` and unmatched mutations get empty cells. Requested columns must exist in the TSV header (`name` and `mutation` are reserved).
+- `--breadth_thresholds`: Comma-separated positive integers (e.g. `1,10,20`, default `10`) selecting the depth thresholds for the MultiQC breadth heatmaps; one `Coverage breadth at <N>x (%) per CDS` heatmap is generated per threshold. Invalid (non-integer or ≤ 0) values are rejected.
 - `--syn_muts`: "yes" or "no", depending on whether to include synonymous mutations in the output plot (default is "no")
 
 ### 📝 Notes
