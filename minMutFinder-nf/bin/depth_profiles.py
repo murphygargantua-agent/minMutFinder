@@ -38,6 +38,14 @@ def write_depth_profile(path, cds, per_sample):
         )
     fig.update_layout(
         title_text="Depth profile - %s" % cds,
+        annotations=[dict(
+            text="One line per sample: x is position along the gene, y is read "
+                 "depth at that position, at full resolution. Click a legend "
+                 "entry to isolate a sample. Dips below 20x are the positions "
+                 "masked to <code>N</code> in the consensus.",
+            xref="paper", yref="paper", x=0, y=1.08, xanchor="left",
+            showarrow=False, font=dict(size=12))],
+        margin=dict(t=140),
         xaxis_title="CDS position (bp)",
         yaxis_title="Read depth",
         yaxis=dict(autorange=True),
