@@ -62,7 +62,16 @@ def main():
         f.write("# id: minmutfinder_qc\n")
         f.write("# plot_type: table\n")
         f.write("# section_name: minMutFinder QC metrics\n")
-        f.write("# description: Read counts from the minMutFinder QC step\n")
+        # Description is a YAML folded scalar ('>-'): MultiQC 1.35 parses the
+        # '#' header block with yaml.safe_load, so the text must be quoted/
+        # blocked (it contains ': ' sequences) and cannot be repeated as
+        # duplicate 'description:' keys (only the last would survive).
+        f.write("# description: >-\n")
+        f.write("#   One row per sample. The first columns are read counts: `reads_total` is raw reads (both mates),\n")
+        f.write("#   `reads_filt_qc` is reads surviving fastp trimming, and `reads_filt_qc_paired` is the paired subset.\n")
+        f.write("#   The remaining columns are per gene: `length_` (consensus length in bp), `n_percentage_` (share of positions masked to `N` because depth was < 20x),\n")
+        f.write("#   `coverage_` (share of the reference covered by non-`N` consensus), and `median_`/`Q1_`/`Q3_` (depth quartiles).\n")
+        f.write("#   Missing values mean the depth file was absent for that gene.\n")
         header = ["sample"] + cols
         f.write(",".join(header) + "\n")
         # Collect the value for each test, then write the sample row

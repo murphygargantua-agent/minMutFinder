@@ -197,7 +197,11 @@ def write_coverage_table(path, sample, covered, depth, reads):
         fh.write("# id: minmutfinder_coverage\n")
         fh.write("# plot_type: table\n")
         fh.write("# section_name: Target coverage (per CDS)\n")
-        fh.write("# description: Per-CDS read depth and breadth from the CDS-mapped reads\n")
+        # YAML folded scalar ('>-'): MultiQC 1.35 yaml.safe_loads the '#' header
+        # block; duplicate 'description:' keys would collapse to the last line.
+        fh.write("# description: >-\n")
+        fh.write("#   One row per sample and gene. `Length` is the consensus CDS length, `Reads` counts primary alignments to the gene, `Mean_depth` is the average depth across all positions, and `Breadth_*_pct` is the percentage of positions at or above 1x, 10x, or 20x.\n")
+        fh.write("#   `Max_depth` is the deepest single position. Genes with no coverage in a sample have no row.\n")
         w = csv.writer(fh, lineterminator="\n")
         w.writerow(["Sample | CDS", "CDS", "Length", "Reads", "Mean_depth",
                     "Breadth_1x_pct", "Breadth_10x_pct", "Breadth_20x_pct", "Max_depth"])
