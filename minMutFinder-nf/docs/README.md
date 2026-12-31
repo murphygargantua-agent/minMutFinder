@@ -43,11 +43,12 @@ Ensure the following programs are installed:
 | **Nextflow**  | 23.10.1 or higher | [Install](https://www.nextflow.io/) |
 | **Python**    | 3.9    |  |
 | **libgcc-ng** | 12 or higher | [conda-forge](https://conda-forge.org/) |
-| **fastp**     | 0.24.0 | [Bioconda](https://bioconda.github.io/) |
-| **Minimap2**  | 2.26    | [Bioconda](https://bioconda.github.io/) |
+| **fastp**     | 1.4.0 | [Bioconda](https://bioconda.github.io/) |
+| **Bwa-mem2**  | 2.3   | [Bioconda](https://bioconda.github.io/) |
 | **Lofreq**    | 2.1.5   | [Bioconda](https://bioconda.github.io/) |
-| **Bcftools**  | 1.17    | [Bioconda](https://bioconda.github.io/) |
-| **Samtools**  | 1.18    | [Bioconda](https://bioconda.github.io/) |
+| **Bcftools**  | 1.25  | [Bioconda](https://bioconda.github.io/) |
+| **Samtools**  | 1.25  | [Bioconda](https://bioconda.github.io/) |
+| **MultiQC**   | 1.35  | [PyPI](https://pypi.org/project/multiqc/) |
 
 ### Required Python Packages:
 ```bash
@@ -70,7 +71,7 @@ cd minMutFinder
 conda install -c conda-forge libgcc-ng>=12
 
 # Install bioconda dependencies
-conda install -c bioconda minimap2=2.26 htslib=1.17 bcftools=1.17 samtools=1.18 fastp=0.24.0 lofreq=2.1.5=py39hb7ef6d5_10
+conda install -c bioconda bwa-mem2=2.3 bcftools=1.25 samtools=1.25 fastp=1.4.0 lofreq=2.1.5
 
 # Install Python dependencies
 pip install pandas>=2.1.4 Bio>=1.5.9 plotly>=5.18.0 numpy>=1.26.2 pysam>=0.21.0 matplotlib>=3.8.2 seaborn>=0.13.0
