@@ -45,11 +45,11 @@ process ref_faidx {
 }
 
 process fastp_qc {
-    // fastp 0.24.0 (C++ — no JVM, so it never hits the Nextflow `memory` limit that
+    // fastp 1.4.0 (C++ — no JVM, so it never hits the Nextflow `memory` limit that
     // only applies to the task runner process). Mirrors trimmomatic's
     // LEADING:30 TRAILING:30 SLIDINGWINDOW:10:30 quality filtering with
     // --cut_front/--cut_tail/--cut_right (sliding window, mean quality 30).
-    conda 'bioconda::fastp=0.24.0'
+    conda 'bioconda::fastp=1.4.0'
 
     input:
     tuple val(sample), val(out_dir), path(r1), path(r2), path(ref_seq),
@@ -314,7 +314,7 @@ process consensus_depth {
 }
 
 process qc_metrics {
-    conda 'conda-forge::python conda-forge::matplotlib=3.8 bioconda::pysam conda-forge::pandas conda-forge::seaborn conda-forge::biopython'
+    conda 'conda-forge::python conda-forge::matplotlib=3.11.2 bioconda::pysam conda-forge::pandas conda-forge::seaborn conda-forge::biopython'
 
     input:
     tuple val(sample), val(out_dir), path(r1), path(r2), path(ref_seq),

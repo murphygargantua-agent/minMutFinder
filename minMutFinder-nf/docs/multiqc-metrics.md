@@ -19,8 +19,8 @@ output directory and runs:
 multiqc <sample dirs> coverage_mqc --outdir <out>/multiqc_report --force --config minMutFinder-nf/multiqc_config.yaml
 ```
 
-with conda `multiqc=1.35`, `fastp=0.24.0`, `samtools=1.13`,
-`bcftools=1.15` (`multiqc.nf:21`). Sections whose values are not
+with conda `multiqc=1.35`, `fastp=1.4.0`, `samtools=1.25`,
+`bcftools=1.25`, `plotly=7.3.0` (`multiqc.nf:21`). Sections whose values are not
 computed by this pipeline are marked as such.
 
 ---

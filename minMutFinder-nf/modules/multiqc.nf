@@ -18,7 +18,7 @@
 process runMultiQC {
     tag "${sample_dirs}"
 
-    conda 'bioconda::multiqc=1.35 bioconda::fastp=0.24.0 bioconda::samtools=1.13 bioconda::bcftools=1.15 conda-forge::plotly'
+    conda 'bioconda::multiqc=1.35 bioconda::fastp=1.4.0 bioconda::samtools=1.25 bioconda::bcftools=1.25 conda-forge::plotly=7.3.0'
 
     input:
     val sample_dirs
