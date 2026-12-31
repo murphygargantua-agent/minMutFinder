@@ -103,7 +103,13 @@ def write_mutations_mqc(qc_dir, sample, df, extra_columns=None):
         fh.write('# id: minmutfinder_mutations\n')
         fh.write('# plot_type: table\n')
         fh.write('# section_name: Mutations\n')
-        fh.write('# description: All mutations found, with drug-resistance annotation status\n')
+        # YAML folded scalar ('>-'): MultiQC 1.35 yaml.safe_loads the '#' header
+        # block, and duplicate 'description:' keys would collapse to the last
+        # line only, so consecutive lines must be folded, not repeated keys.
+        fh.write('# description: >-\n')
+        fh.write('#   Every called mutation (allele frequency >= 5%, depth >= 20x), not just drug-resistance matches.\n')
+        fh.write('#   `Annotated` is `yes` only when the gene and amino-acid change matched a row in the `--annotate` TSV. `Mutation_frequency` is the allele frequency from the variant caller.\n')
+        fh.write('#   Extra columns requested with `--annotate_columns` are aggregated across all matching annotation rows.\n')
         w = csv.writer(fh, lineterminator='\n')
         w.writerow(_MQC_HEADER + extra)
         for _, r in df.iterrows():
