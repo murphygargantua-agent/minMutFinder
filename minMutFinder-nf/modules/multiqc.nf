@@ -27,6 +27,9 @@ process runMultiQC {
     // script, but part of the task hash so that adding/changing --annotate re-runs
     // the report (the DRM table and annotated columns come from the annotation).
     val annotate_flag
+    // Breadth heatmap thresholds (comma-separated positive ints, e.g. '1,10,20').
+    // Part of the task hash so changing --breadth_thresholds re-runs the report.
+    val breadth_thresholds
     // Data-dependent inputs: the script reads the per-sample mutation and QC tables
     // by directory path, so these staged copies exist only to make the task hash
     // depend on their contents (otherwise -resume keeps a stale report).
@@ -44,6 +47,7 @@ process runMultiQC {
     ln -sfn "${out_root}" stage
     export PYTHONPATH=;
     echo "annotate: ${annotate_flag}"
+    echo "breadth thresholds: ${breadth_thresholds}"
     echo "coverage table chars: ${coverage_sig.length()}"
     mkdir -p ${out_root}/multiqc_report
 
@@ -98,11 +102,12 @@ process runMultiQC {
         fi
     done
 
-    # Target coverage visuals as MultiQC custom content: heatmaps of breadth at
-    # 10x and mean depth per CDS. The per-CDS depth TSVs live inside the sample
-    # dirs, whose absolute paths are in the abs_dirs shell variable.
+    # Target coverage visuals as MultiQC custom content: one breadth heatmap per
+    # requested threshold (--breadth_thresholds) plus a mean-depth heatmap per CDS.
+    # The per-CDS depth TSVs live inside the sample dirs, whose absolute paths are
+    # in the abs_dirs shell variable.
     mkdir -p coverage_mqc
-    python3 ${projectDir}/bin/coverage_mqc.py --out-dir coverage_mqc \$abs_dirs || echo "WARN: coverage_mqc.py failed - no coverage heatmaps in the report"
+    python3 ${projectDir}/bin/coverage_mqc.py --breadth-thresholds '${breadth_thresholds}' --out-dir coverage_mqc \$abs_dirs || echo "WARN: coverage_mqc.py failed - no coverage heatmaps in the report"
 
     # Cohort depth profiles as standalone Plotly figures: one per covered CDS,
     # one line per sample (x = CDS position, y = depth, full resolution).
