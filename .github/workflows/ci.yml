@@ -59,7 +59,7 @@ jobs:
           python-version: '3.12'
       - name: install test dependencies
         run: |
-          pip install pandas numpy plotly biopython pyyaml
+          pip install pandas numpy plotly biopython pyyaml multiqc==1.35
       - name: run unit tests
         run: |
           python3 tests/test_by_protein_analysis.py
@@ -69,6 +69,7 @@ jobs:
           python3 tests/test_coverage_mqc.py
           python3 tests/test_depth_profiles.py
           python3 tests/test_multiqc_config.py
+          python3 tests/test_multiqc_report.py
       - name: run run_multi.sh tests
         run: bash tests/test_run_multi.sh
 
