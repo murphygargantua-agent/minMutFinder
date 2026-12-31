@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """multiqc_config.yaml must unify General Statistics sample names.
 
-The fastp / samtools_stats / bcftools_stats modules derive sample names
+The fastp / samtools / bcftools modules derive sample names
 from log filenames, which carry module suffixes (and fastp names can
 carry an Illumina lane suffix). Without cleaning, one sample appears as
 three General Statistics rows. The ``extra_fn_clean_exts`` rules in
@@ -9,7 +9,8 @@ minMutFinder-nf/multiqc_config.yaml strip those suffixes; this test
 applies the rules (in order, per module) to the sample names seen in a
 real report and to the filenames the current pipeline generates, and
 asserts they collapse to one row per sample while distinct samples
-stay distinct.
+stay distinct. Rules are scoped by MultiQC module id (``fastp``,
+``samtools``, ``bcftools``).
 """
 import re
 import unittest
@@ -41,14 +42,16 @@ REPORT_SAMPLES = [
 
 # Which module produced each row, by its suffix (the only way to tell
 # from the sample name alone; matches the filename origins in
-# from_fq_to_vcf.nf / multiqc.nf).
+# from_fq_to_vcf.nf / multiqc.nf). Returned as the MultiQC module id,
+# which is what multiqc_config.yaml's ``extra_fn_clean_exts[].module``
+# keys use ("fastp", "samtools", "bcftools" — not the suffix names).
 def module_of(name: str) -> str:
     if name.endswith("_fastp") or re.search(r"_S\d+$", name):
         return "fastp"
     if name.endswith("_samtools_stats"):
-        return "samtools_stats"
+        return "samtools"
     if name.endswith(("_bcftools_stats", "_prot_variants")):
-        return "bcftools_stats"
+        return "bcftools"
     raise AssertionError(f"no module for {name!r}")
 
 
@@ -74,9 +77,9 @@ class MultiqcConfigTest(unittest.TestCase):
         self.assertTrue(self.rules)
         for rule in self.rules:
             self.assertEqual(rule["type"], "regex")
-            self.assertIn(rule["module"], {"fastp", "samtools_stats", "bcftools_stats"})
+            self.assertIn(rule["module"], {"fastp", "samtools", "bcftools"})
         modules = {r["module"] for r in self.rules}
-        self.assertEqual(modules, {"fastp", "samtools_stats", "bcftools_stats"})
+        self.assertEqual(modules, {"fastp", "samtools", "bcftools"})
 
     def test_report_samples_collapse_to_16(self):
         cleaned = [clean(s, self.rules) for s in REPORT_SAMPLES]

@@ -17,19 +17,32 @@ comment: "MultiQC report of the minMutFinder minority mutation analysis. Each sa
 # sample; this is safe because the three modules contribute disjoint
 # metrics (fastp / samtools / bcftools namespaces never overlap for a
 # sample). Scoped per module so other files are untouched.
+# fastp names: MultiQC 1.35 derives fastp's sample name from the -i/-I
+# inputs in the JSON "command" field (the FASTQ pair, which can carry an
+# Illumina lane suffix like ``<sample>_S2``) - and that pair-cleaned name is
+# returned BEFORE fn_clean_exts ever sees it, so no rule above can strip the
+# suffix. Force fastp to use its log filename instead (``<sample>_fastp.json``),
+# which the ``_fastp`` / ``_S\\d+`` rules above then collapse to ``<sample>``.
+use_filename_as_sample_name: [fastp]
+
 extra_fn_clean_exts:
   - type: regex
-    pattern: "_fastp$"
+    pattern: "_fastp(\\.json)?$"
     module: fastp
   - type: regex
-    pattern: "_S\\d+$"
+    pattern: "_S\\d+(\\.json)?$"
     module: fastp
   - type: regex
-    pattern: "_samtools_stats$"
-    module: samtools_stats
+    pattern: "_samtools_stats(\\.txt)?$"
+    # MultiQC scopes these rules by module anchor (the module id, e.g.
+    # "samtools"), NOT by the general-stats suffix names - a wrong key
+    # makes the rule silently never apply. The patterns are extension-aware
+    # because MultiQC prepends extra rules to the front of fn_clean_exts,
+    # i.e. they run while the file extension is still on the name.
+    module: samtools
   - type: regex
-    pattern: "_bcftools_stats$|_prot_variants$"
-    module: bcftools_stats
+    pattern: "_bcftools_stats(\\.txt)?$|_prot_variants(\\.vcf)?$"
+    module: bcftools
 
 # Keep the default template; use 'simple' for a lighter report or 'gathered' to
 # only show the general statistics table.
